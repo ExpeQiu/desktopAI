@@ -1,0 +1,11 @@
+scene_id: briefing
+name: 每日简报
+description: 需要 user_name 上下文，用于验收缺字段错误。
+skill_names:
+  - steward
+output_template: steward_reply
+output_rules:
+  - 称呼用户名字
+required_context:
+  - user_name
+mcp_tools: []

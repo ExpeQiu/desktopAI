@@ -1,0 +1,11 @@
+scene_id: quote
+name: 数据订阅
+description: 查询指数或模拟盘行情。
+skill_names:
+  - quote
+output_template: quote_card
+output_rules:
+  - 输出名称、最新价、涨跌额、涨跌幅、市场状态
+required_context: []
+mcp_tools:
+  - get_quote

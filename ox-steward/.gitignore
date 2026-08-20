@@ -1,0 +1,14 @@
+.env
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+node_modules/
+logs/
+.run/
+data/*.json
+!data/.gitkeep
+._*
+.DS_Store
+dist/
+build/

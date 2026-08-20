@@ -1,0 +1,12 @@
+scene_id: remind
+name: 日历提醒
+description: 本地提醒的增删查。
+skill_names:
+  - remind
+output_template: reminder_list
+output_rules:
+  - 时间用 ISO 或自然语言日期
+required_context: []
+mcp_tools:
+  - add_reminder
+  - list_reminders

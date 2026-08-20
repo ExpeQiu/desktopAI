@@ -1,0 +1,15 @@
+services:
+  backend:
+    build: .
+    container_name: ox-steward-backend
+    ports:
+      - "8765:8765"
+    env_file:
+      - .env
+    environment:
+      AI_MOCK_MODE: "true"
+      OX_OVERLAY: "0"
+    volumes:
+      - ./data:/app/data
+      - ./logs:/app/logs
+      - ./scenes:/app/scenes
