@@ -12,10 +12,24 @@ set -a
 # shellcheck disable=SC1091
 _OX_OVERLAY="${OX_OVERLAY-}"
 _OX_HEADLESS="${OX_HEADLESS-}"
+_AI_MOCK_MODE="${AI_MOCK_MODE-}"
+_STEWARD_BACKEND="${STEWARD_BACKEND-}"
+_QUOTE_SOURCE="${QUOTE_SOURCE-}"
+_JOURNAL_VAULT_DIR="${JOURNAL_VAULT_DIR-}"
+_JOURNAL_FALLBACK_DIR="${JOURNAL_FALLBACK_DIR-}"
 source .env
 set +a
 if [[ -n "$_OX_OVERLAY" ]]; then OX_OVERLAY="$_OX_OVERLAY"; fi
 if [[ -n "$_OX_HEADLESS" ]]; then OX_HEADLESS="$_OX_HEADLESS"; fi
+if [[ -n "$_AI_MOCK_MODE" ]]; then export AI_MOCK_MODE="$_AI_MOCK_MODE"; fi
+if [[ -n "$_STEWARD_BACKEND" ]]; then export STEWARD_BACKEND="$_STEWARD_BACKEND"; fi
+if [[ -n "$_QUOTE_SOURCE" ]]; then export QUOTE_SOURCE="$_QUOTE_SOURCE"; fi
+if [[ -n "$_JOURNAL_VAULT_DIR" ]]; then export JOURNAL_VAULT_DIR="$_JOURNAL_VAULT_DIR"; fi
+if [[ -n "$_JOURNAL_FALLBACK_DIR" ]]; then export JOURNAL_FALLBACK_DIR="$_JOURNAL_FALLBACK_DIR"; fi
+if [[ -z "${OPENCLAW_GATEWAY_TOKEN:-}" && -f "$HOME/.openclaw/.env" ]]; then
+  OPENCLAW_GATEWAY_TOKEN="$(grep -E '^OPENCLAW_GATEWAY_TOKEN=' "$HOME/.openclaw/.env" | tail -1 | cut -d= -f2- | tr -d "\"'")"
+  export OPENCLAW_GATEWAY_TOKEN
+fi
 
 if [[ ! -d .venv ]]; then
   python3 -m venv .venv

@@ -8,6 +8,10 @@ export OX_OVERLAY=0
 export AI_MOCK_MODE=true
 export STEWARD_BACKEND=mock
 export QUOTE_SOURCE=mock
+export JOURNAL_VAULT_DIR="/tmp/ox-journal-verify"
+export JOURNAL_FALLBACK_DIR="/tmp/ox-journal-fallback"
+rm -rf "$JOURNAL_VAULT_DIR" "$JOURNAL_FALLBACK_DIR"
+mkdir -p "$JOURNAL_VAULT_DIR"
 
 "$ROOT/scripts/stop.sh" >/dev/null 2>&1 || true
 "$ROOT/scripts/start.sh" local
@@ -100,6 +104,30 @@ pass "tools 列表"
 curl -sf "$BASE/overlay/" | grep -q '完成' || fail "头顶缺少完成按钮"
 pass "overlay 页面"
 
+curl -sf "$BASE/overlay/" | grep -q 'data-tab="journal"' || fail "右侧面板缺少记事 Tab"
+curl -sf "$BASE/overlay/" | grep -q '>记事<' || fail "Tab 文案未改为记事"
+! curl -sf "$BASE/overlay/" | grep -q 'data-tab="settings"' || fail "设置 Tab 仍在"
+pass "overlay 记事页"
+
+saved="$(curl -sf -X PUT "$BASE/api/v1/journal" \
+  -H "Content-Type: application/json" \
+  -d '{"date":"2026-08-21","content":"## 今日重点\n- [ ] 验收记事"}')"
+printf '%s' "$saved" > /tmp/ox-journal.json
+check_json 'import json; d=json.load(open("/tmp/ox-journal.json")); assert d.get("date")=="2026-08-21"; assert "验收记事" in d.get("content","")' "记事写入失败"
+pass "journal 写入"
+
+got="$(curl -sf "$BASE/api/v1/journal?date=2026-08-21")"
+printf '%s' "$got" > /tmp/ox-journal-get.json
+check_json 'import json; d=json.load(open("/tmp/ox-journal-get.json")); assert "验收记事" in d.get("content",""); assert d.get("exists") is True' "记事读取失败"
+pass "journal 读取"
+
+appended="$(curl -sf -X POST "$BASE/api/v1/journal/append" \
+  -H "Content-Type: application/json" \
+  -d '{"date":"2026-08-21","text":"喝了水"}')"
+printf '%s' "$appended" > /tmp/ox-journal-append.json
+check_json 'import json; d=json.load(open("/tmp/ox-journal-append.json")); assert "喝了水" in d.get("content","")' "记事追加失败"
+pass "journal 追加"
+
 curl -sf "$BASE/overlay/maintain.html" | grep -q '维护面板' || fail "维护面板页面未挂载"
 [[ -f "$ROOT/overlay/renderer/maintain.html" ]] || fail "maintain.html 文件缺失"
 pass "maintain 页面"
@@ -121,6 +149,17 @@ printf '%s' "$patched" > /tmp/ox-runtime.json
 check_json 'import json; d=json.load(open("/tmp/ox-runtime.json")); assert d.get("display_name")=="验收数字人"; assert abs(float(d.get("walk_speed"))-1.5)<0.001' "runtime 保存失败"
 pass "maintain runtime"
 
+pose="$(curl -sf -X PATCH "$BASE/api/v1/maintain/runtime" \
+  -H "Content-Type: application/json" \
+  -d '{"pose_action":"sit"}')"
+printf '%s' "$pose" > /tmp/ox-pose.json
+check_json 'import json; d=json.load(open("/tmp/ox-pose.json")); assert d.get("pose_action")=="sit"; assert d.get("walk_wanted") is False' "姿态保存失败"
+pass "maintain pose_action"
+
+curl -sf "$BASE/overlay/maintain.js" | grep -q '翻跟头' || fail "维护面板缺少姿态动作"
+curl -sf "$BASE/overlay/assets/digital-human-sit.png" -o /dev/null || fail "坐下姿态图缺失"
+pass "pose assets"
+
 logs="$(curl -sf "$BASE/api/v1/maintain/logs?limit=20")"
 printf '%s' "$logs" > /tmp/ox-logs.json
 check_json 'import json; d=json.load(open("/tmp/ox-logs.json")); assert d.get("ok") is True; assert isinstance(d.get("items"), list)' "maintain/logs 失败"
@@ -128,7 +167,7 @@ pass "maintain logs"
 
 curl -sf -X PATCH "$BASE/api/v1/maintain/runtime" \
   -H "Content-Type: application/json" \
-  -d '{"display_name":"数字人","walk_speed":1.2}' >/dev/null
+  -d '{"display_name":"数字人","walk_speed":1.2,"pose_action":"idle"}' >/dev/null
 
 demo="$(curl -sf -X POST "$BASE/api/v1/cues/play" \
   -H "Content-Type: application/json" \
@@ -151,7 +190,7 @@ pass "cue ack"
 curl -sf "$BASE/overlay/" | grep -q '该喝水了' || fail "悬浮层缺少喝水气泡"
 pass "overlay 喝水气泡"
 
-PYTHONPATH="$ROOT" "$ROOT/.venv/bin/python" -m pytest "$ROOT/tests/test_maintain.py" "$ROOT/tests/test_scenes.py" "$ROOT/tests/test_cues.py" "$ROOT/tests/test_head.py" -q || fail "pytest 未通过"
+PYTHONPATH="$ROOT" "$ROOT/.venv/bin/python" -m pytest "$ROOT/tests/test_maintain.py" "$ROOT/tests/test_scenes.py" "$ROOT/tests/test_cues.py" "$ROOT/tests/test_head.py" "$ROOT/tests/test_openclaw.py" "$ROOT/tests/test_recurring.py" "$ROOT/tests/test_journal.py" -q || fail "pytest 未通过"
 pass "pytest"
 
 "$ROOT/scripts/stop.sh" >/dev/null 2>&1 || true

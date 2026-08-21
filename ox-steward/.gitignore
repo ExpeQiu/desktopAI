@@ -12,3 +12,7 @@ data/*.json
 .DS_Store
 dist/
 build/
+pack/dist/
+pack/build/
+overlay/dist-mac/
+overlay/build/

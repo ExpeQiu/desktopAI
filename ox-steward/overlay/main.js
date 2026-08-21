@@ -1,11 +1,16 @@
-const { app, BrowserWindow, ipcMain, screen } = require("electron");
+const { app, BrowserWindow, ipcMain, screen, dialog } = require("electron");
+const { spawn } = require("child_process");
+const fs = require("fs");
+const http = require("http");
 const path = require("path");
 
 let win;
 let maintainWin;
 let alwaysOnTop = true;
+let backendProc = null;
+let backendOwned = false;
 const PET = { w: 300, h: 380 };
-const OPEN = { w: 640, h: 460 };
+const OPEN = { w: 640, h: 560 };
 
 function overlayPort() {
   return process.env.PORT || "8765";
@@ -15,11 +20,108 @@ function overlayUrl(page) {
   return `http://127.0.0.1:${overlayPort()}/overlay/${page}`;
 }
 
+function logDir() {
+  if (app.isPackaged) {
+    return path.join(app.getPath("userData"), "logs");
+  }
+  return path.join(__dirname, "..", "logs");
+}
+
 function logOverlay(line) {
-  const fs = require("fs");
-  const logDir = path.join(__dirname, "..", "logs");
-  fs.mkdirSync(logDir, { recursive: true });
-  fs.appendFileSync(path.join(logDir, "ox-overlay.log"), `[${new Date().toISOString()}] ${line}\n`);
+  const dir = logDir();
+  fs.mkdirSync(dir, { recursive: true });
+  fs.appendFileSync(path.join(dir, "ox-overlay.log"), `[${new Date().toISOString()}] ${line}\n`);
+}
+
+function bundleRoot() {
+  return path.join(process.resourcesPath, "bundle");
+}
+
+function backendBin() {
+  return path.join(process.resourcesPath, "ox-backend", "ox-backend");
+}
+
+function pingHealth() {
+  const port = overlayPort();
+  return new Promise((resolve) => {
+    const req = http.get(
+      { host: "127.0.0.1", port, path: "/health", timeout: 800 },
+      (res) => {
+        res.resume();
+        resolve(res.statusCode === 200);
+      },
+    );
+    req.on("error", () => resolve(false));
+    req.on("timeout", () => {
+      req.destroy();
+      resolve(false);
+    });
+  });
+}
+
+async function waitHealth(tries = 80) {
+  for (let i = 0; i < tries; i += 1) {
+    if (await pingHealth()) return true;
+    await new Promise((resolve) => setTimeout(resolve, 250));
+  }
+  return false;
+}
+
+function startBackend() {
+  const userData = app.getPath("userData");
+  const envExample = path.join(bundleRoot(), ".env.example");
+  const destEnv = path.join(userData, ".env");
+  fs.mkdirSync(path.join(userData, "data"), { recursive: true });
+  fs.mkdirSync(path.join(userData, "logs"), { recursive: true });
+  if (!fs.existsSync(destEnv) && fs.existsSync(envExample)) {
+    fs.copyFileSync(envExample, destEnv);
+  }
+  const bin = backendBin();
+  if (!fs.existsSync(bin)) {
+    throw new Error(`找不到内置后端: ${bin}`);
+  }
+  try {
+    fs.chmodSync(bin, 0o755);
+  } catch (_) {
+    /* ignore */
+  }
+  const logFd = fs.openSync(path.join(userData, "logs", "ox-backend.log"), "a");
+  backendProc = spawn(bin, [], {
+    env: {
+      ...process.env,
+      OX_ROOT: bundleRoot(),
+      OX_DATA_DIR: userData,
+      HOST: "127.0.0.1",
+      PORT: overlayPort(),
+      PYTHONUNBUFFERED: "1",
+    },
+    stdio: ["ignore", logFd, logFd],
+  });
+  backendOwned = true;
+  backendProc.on("exit", (code, signal) => {
+    logOverlay(`backend exit code=${code} signal=${signal}`);
+    backendOwned = false;
+  });
+  logOverlay(`spawn backend ${bin}`);
+}
+
+async function ensureBackend() {
+  if (!app.isPackaged) return;
+  if (await pingHealth()) {
+    logOverlay("reuse existing backend");
+    return;
+  }
+  startBackend();
+  const ok = await waitHealth();
+  if (!ok) {
+    throw new Error("后端启动超时，见 ~/Library/Application Support/ox-steward/logs/ox-backend.log");
+  }
+}
+
+function stopBackend() {
+  if (!backendOwned || !backendProc || backendProc.killed) return;
+  backendProc.kill("SIGTERM");
+  backendOwned = false;
 }
 
 function createWindow() {
@@ -124,7 +226,21 @@ function createMaintainWindow() {
   });
 }
 
-app.whenReady().then(createWindow);
+if (app.isPackaged) {
+  app.setPath("userData", path.join(app.getPath("appData"), "ox-steward"));
+}
+
+app.whenReady().then(async () => {
+  try {
+    await ensureBackend();
+  } catch (err) {
+    logOverlay(`ensureBackend failed ${err}`);
+    dialog.showErrorBox("桌面小牛", String(err && err.message ? err.message : err));
+    app.quit();
+    return;
+  }
+  createWindow();
+});
 
 ipcMain.handle("work-area", () => screen.getPrimaryDisplay().workArea);
 
@@ -167,4 +283,5 @@ ipcMain.on("open-maintain", () => createMaintainWindow());
 
 ipcMain.on("quit", () => app.quit());
 
+app.on("before-quit", () => stopBackend());
 app.on("window-all-closed", () => app.quit());

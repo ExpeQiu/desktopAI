@@ -1,14 +1,65 @@
+from __future__ import annotations
+
+import os
+import sys
 from pathlib import Path
 
+from pydantic import model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
-ROOT = Path(__file__).resolve().parents[1]
+def _resolve_root() -> Path:
+    override = os.environ.get("OX_ROOT", "").strip()
+    if override:
+        return Path(override).expanduser().resolve()
+    if getattr(sys, "frozen", False):
+        meipass = getattr(sys, "_MEIPASS", None)
+        if meipass:
+            return Path(meipass)
+        return Path(sys.executable).resolve().parent
+    return Path(__file__).resolve().parents[1]
+
+
+def _resolve_data_dir(root: Path) -> Path:
+    override = os.environ.get("OX_DATA_DIR", "").strip()
+    path = Path(override).expanduser().resolve() if override else root
+    path.mkdir(parents=True, exist_ok=True)
+    (path / "data").mkdir(parents=True, exist_ok=True)
+    (path / "logs").mkdir(parents=True, exist_ok=True)
+    return path
+
+
+def _env_file(root: Path, data_dir: Path) -> str:
+    packaged = data_dir / ".env"
+    if packaged.exists():
+        return str(packaged)
+    dev = root / ".env"
+    if dev.exists():
+        return str(dev)
+    return str(packaged)
+
+
+ROOT = _resolve_root()
+DATA_DIR = _resolve_data_dir(ROOT)
+OPENCLAW_ENV = Path.home() / ".openclaw" / ".env"
+
+
+def _openclaw_token_fallback() -> str:
+    if not OPENCLAW_ENV.exists():
+        return ""
+    try:
+        for line in OPENCLAW_ENV.read_text(encoding="utf-8").splitlines():
+            stripped = line.strip()
+            if stripped.startswith("OPENCLAW_GATEWAY_TOKEN="):
+                return stripped.split("=", 1)[1].strip().strip('"').strip("'")
+    except OSError:
+        return ""
+    return ""
 
 
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(
-        env_file=str(ROOT / ".env"),
+        env_file=_env_file(ROOT, DATA_DIR),
         env_file_encoding="utf-8",
         extra="ignore",
     )
@@ -30,11 +81,29 @@ class Settings(BaseSettings):
     openclaw_gateway_url: str = "http://127.0.0.1:18789"
     openclaw_chat_path: str = "/v1/chat/completions"
     openclaw_gateway_token: str = ""
+    openclaw_agent_id: str = "main"
+    openclaw_model: str = ""
+    openclaw_timeout_sec: float = 180
 
     quote_source: str = "mock"
     quote_symbol: str = "sh000300"
     quote_title: str = "仿真盘(模拟)奖励"
     quote_interval_sec: int = 5
+
+    journal_vault_dir: str = ""
+    journal_fallback_dir: str = ""
+
+    @model_validator(mode="after")
+    def fill_openclaw(self):
+        token = (self.openclaw_gateway_token or "").strip()
+        if not token:
+            object.__setattr__(self, "openclaw_gateway_token", _openclaw_token_fallback())
+        agent = (self.openclaw_agent_id or "main").strip() or "main"
+        object.__setattr__(self, "openclaw_agent_id", agent)
+        model = (self.openclaw_model or "").strip()
+        if not model:
+            object.__setattr__(self, "openclaw_model", f"openclaw/{agent}")
+        return self
 
 
 settings = Settings()

@@ -5,12 +5,12 @@ import uuid
 from datetime import datetime, timezone
 from pathlib import Path
 
-from backend.config import ROOT
+from backend.config import DATA_DIR
 from backend.logger import get_logger
 from backend.schemas.models import Reminder, ReminderIn
 
 log = get_logger("ox-steward.reminders")
-DATA_PATH = ROOT / "data" / "reminders.json"
+DATA_PATH = DATA_DIR / "data" / "reminders.json"
 
 
 def _load() -> list[dict]:

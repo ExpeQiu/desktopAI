@@ -4,13 +4,13 @@ import json
 import uuid
 from datetime import datetime, timezone
 
-from backend.config import ROOT, settings
+from backend.config import DATA_DIR, settings
 from backend.logger import get_logger
 from backend.plugins import reminders
 from backend.services import runtime
 
 log = get_logger("ox-steward.head")
-NOTICE_PATH = ROOT / "data" / "head.json"
+NOTICE_PATH = DATA_DIR / "data" / "head.json"
 
 
 def load_notice() -> dict:

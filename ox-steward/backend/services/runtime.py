@@ -4,15 +4,18 @@ import json
 import re
 from pathlib import Path
 
-from backend.config import ROOT
+from backend.config import DATA_DIR, ROOT
 from backend.logger import get_logger
-from backend.schemas.models import RuntimePatch, RuntimePrefs
+from backend.schemas.models import POSE_ACTIONS, RuntimePatch, RuntimePrefs
 
 log = get_logger("ox-steward.runtime")
-DATA_PATH = ROOT / "data" / "runtime.json"
+DATA_PATH = DATA_DIR / "data" / "runtime.json"
 ASSETS_DIR = ROOT / "overlay" / "renderer" / "assets"
 ALLOWED_EXT = {".png", ".webp", ".gif"}
-POSE_VARIANT_RE = re.compile(r"-(?:walk-\d+|front|turn)\.(?:png|webp|gif)$", re.I)
+POSE_VARIANT_RE = re.compile(
+    r"-(?:walk-\d+|front|turn|sit|handstand|sleep|flip-\d+)\.(?:png|webp|gif)$",
+    re.I,
+)
 
 
 def list_avatars() -> list[str]:
@@ -59,7 +62,12 @@ def save(prefs: RuntimePrefs) -> RuntimePrefs:
     )
     log.info(
         "runtime_saved",
-        extra={"run_id": "runtime", "panel": "maintain", "skill_name": "maintain"},
+        extra={
+            "run_id": "runtime",
+            "panel": "maintain",
+            "skill_name": "maintain",
+            "pose_action": prefs.pose_action,
+        },
     )
     return prefs
 
@@ -69,5 +77,14 @@ def patch(payload: RuntimePatch) -> RuntimePrefs:
     updates = payload.model_dump(exclude_none=True)
     if "avatar_file" in updates:
         updates["avatar_file"] = _validate_avatar(updates["avatar_file"])
+    if "pose_action" in updates:
+        if updates["pose_action"] not in POSE_ACTIONS:
+            raise ValueError(f"未知姿态: {updates['pose_action']}")
+        updates["walk_wanted"] = updates["pose_action"] == "walk"
+    elif "walk_wanted" in updates:
+        if updates["walk_wanted"]:
+            updates["pose_action"] = "walk"
+        elif current.get("pose_action") == "walk":
+            updates["pose_action"] = "idle"
     current.update(updates)
     return save(RuntimePrefs.model_validate(current))

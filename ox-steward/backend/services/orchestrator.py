@@ -4,6 +4,7 @@ import uuid
 from datetime import datetime, timezone
 
 from backend.adapters.factory import get_backend, resolve_backend_name
+from backend.config import settings
 from backend.logger import get_logger
 from backend.plugins import quotes, reminders
 from backend.schemas.models import ChatRequest, ChatResponse
@@ -69,15 +70,17 @@ async def handle_chat(req: ChatRequest) -> ChatResponse:
     messages = _history(conversation_id)
     skill_hint = "、".join(contract.skill_names)
     rules = "；".join(contract.output_rules)
-    messages.append(
-        {
-            "role": "user",
-            "content": (
-                f"[scene={contract.scene_id} skills={skill_hint} rules={rules}]\n"
-                f"{req.user_message}"
-            ),
-        }
+    user_content = (
+        f"[scene={contract.scene_id} skills={skill_hint} rules={rules}]\n"
+        f"{req.user_message}"
     )
+    if resolve_backend_name() == "openclaw":
+        user_content = (
+            f"[from=ox-steward agent={settings.openclaw_agent_id}]\n"
+            "请用简短中文回复，适合桌面气泡。\n"
+            f"{user_content}"
+        )
+    messages.append({"role": "user", "content": user_content})
     raw_reply = await backend.chat(messages, scene_id=contract.scene_id, conversation_id=conversation_id)
     reply = _render(contract.output_template, raw_reply, extra)
     messages.append({"role": "assistant", "content": reply})
@@ -89,6 +92,7 @@ async def handle_chat(req: ChatRequest) -> ChatResponse:
             "skill_names": contract.skill_names,
             "conversation_id": conversation_id,
             "backend": resolve_backend_name(),
+            "agent_id": settings.openclaw_agent_id if resolve_backend_name() == "openclaw" else None,
         },
     )
     from backend.services import head as head_svc

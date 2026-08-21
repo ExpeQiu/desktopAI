@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>数字人助手</title>
+  <link rel="stylesheet" href="./style.css" />
+</head>
+<body>
+  <div id="stage">
+    <div class="row">
+      <div class="pet" id="pet">
+        <div class="ticker hit" id="ticker">
+          <div class="ticker-top">
+            <span class="ticker-title" id="headTitle">最近提醒</span>
+            <div class="ticker-actions">
+              <button type="button" class="ticker-done hidden" id="headDone">完成</button>
+              <span class="ticker-badge" id="headBadge">消息</span>
+            </div>
+          </div>
+          <p class="ticker-msg" id="headBody">点我说话，右键有菜单</p>
+          <div class="ticker-row hidden" id="headQuoteRow">
+            <span class="ticker-price" id="quotePrice">3930.81</span>
+            <span class="ticker-arrow" id="quoteArrow">▼</span>
+            <span class="ticker-change" id="quoteChange">-0.68 (-0.02%)</span>
+            <label class="ticker-interval">
+              <select id="intervalSelect" aria-label="刷新间隔">
+                <option value="5">5s</option>
+                <option value="15">15s</option>
+                <option value="60">60s</option>
+              </select>
+            </label>
+          </div>
+        </div>
+        <div class="speech hit hidden" id="speech" role="status" aria-live="polite">
+          <p id="speechText">主人，该喝水了～！</p>
+        </div>
+        <div class="avatar-wrap hit" id="oxWrap">
+          <div class="ox-shadow"></div>
+          <div class="ox-turn" id="oxTurn">
+            <div class="ox-bob" id="oxBob">
+              <img class="ox-img" src="./assets/digital-human.png" alt="数字人" draggable="false" />
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="panel hit hidden" id="chatPanel">
+        <div class="panel-head">
+          <span id="chatTitle">数字人 · AI 管家</span>
+          <button type="button" id="closeChat">×</button>
+        </div>
+        <div class="panel-tabs">
+          <button type="button" class="tab on" data-tab="chat">对话</button>
+          <button type="button" class="tab" data-tab="remind">提醒</button>
+          <button type="button" class="tab" data-tab="journal">记事</button>
+        </div>
+        <div class="tab-body" id="tab-chat">
+          <div class="messages" id="messages"></div>
+          <form id="chatForm">
+            <input id="chatInput" autocomplete="off" placeholder="跟数字人说点什么…" />
+            <button type="submit">发送</button>
+          </form>
+        </div>
+        <div class="tab-body hidden" id="tab-remind">
+          <form id="remindForm" class="remind-form">
+            <input id="remindTitle" placeholder="提醒内容" required />
+            <input id="remindDue" type="datetime-local" required />
+            <button type="submit">添加</button>
+          </form>
+          <ul class="remind-list" id="remindList"></ul>
+        </div>
+        <div class="tab-body hidden" id="tab-journal">
+          <div class="journal-head">
+            <strong id="journalTitle">今日记事</strong>
+            <div class="journal-nav">
+              <button type="button" id="journalPrev" title="前一天">‹</button>
+              <button type="button" id="journalToday">今天</button>
+              <button type="button" id="journalNext" title="后一天">›</button>
+            </div>
+          </div>
+          <p class="journal-meta"><span id="journalPath">加载中…</span><span id="journalStatus"></span></p>
+          <div class="journal-tools">
+            <button type="button" data-md="- [ ] ">待办</button>
+            <button type="button" data-block="## 今日重点&#10;- [ ] ">重点</button>
+            <button type="button" data-block="## 时间安排&#10;- [ ] ">安排</button>
+            <button type="button" data-block="## 复盘&#10;- 完成了什么&#10;- 遇到了什么&#10;- 下一步是什么">复盘</button>
+          </div>
+          <textarea id="journalEditor" spellcheck="false" placeholder="写今天的事项，会保存到 Obsidian 日记。"></textarea>
+          <form id="journalAppendForm" class="journal-append">
+            <input id="journalAppend" autocomplete="off" placeholder="快速记一条…" />
+            <button type="submit">写入</button>
+          </form>
+          <button type="button" id="quitBtn" class="danger">退出助手</button>
+        </div>
+      </div>
+    </div>
+    <div class="menu hit hidden" id="menu">
+      <button type="button" data-action="chat">打开对话</button>
+      <button type="button" data-action="remind">日历提醒</button>
+      <button type="button" data-action="journal">今日记事</button>
+      <button type="button" data-action="maintain">维护面板</button>
+      <button type="button" data-action="pose" data-pose="idle">站立</button>
+      <button type="button" data-action="pose" data-pose="walk">行走</button>
+      <button type="button" data-action="pose" data-pose="sit">坐下</button>
+      <button type="button" data-action="pose" data-pose="handstand">倒立</button>
+      <button type="button" data-action="pose" data-pose="flip">翻跟头</button>
+      <button type="button" data-action="pose" data-pose="sleep">睡觉</button>
+      <button type="button" data-action="quit">退出</button>
+    </div>
+  </div>
+  <script src="./app.js"></script>
+</body>
+</html>

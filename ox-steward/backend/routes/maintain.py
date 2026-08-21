@@ -3,7 +3,7 @@ from fastapi import APIRouter, HTTPException, Query
 from backend.adapters.factory import get_backend, resolve_backend_name
 from backend.config import settings
 from backend.logger import get_logger
-from backend.plugins import reminders
+from backend.plugins import reminders, recurring
 from backend.schemas.models import RuntimePatch
 from backend.services import logs_tail, runtime, skills_index
 from backend.services.scene_contract import load_scenes
@@ -27,6 +27,7 @@ async def maintain_status():
         "service": "ox-steward",
         "backend": backend_name,
         "backend_configured": settings.steward_backend,
+        "openclaw_agent_id": settings.openclaw_agent_id,
         "adapter_ok": adapter_ok,
         "ai_mock_mode": settings.ai_mock_mode,
         "host": settings.host,
@@ -60,6 +61,8 @@ async def patch_runtime(payload: RuntimePatch):
         prefs = runtime.patch(payload)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc))
+    if payload.water_remind is not None:
+        recurring.set_enabled(recurring.WATER_ID, payload.water_remind)
     log.info(
         "maintain_runtime_patch",
         extra={"panel": "maintain", "run_id": "runtime", "skill_name": "maintain"},

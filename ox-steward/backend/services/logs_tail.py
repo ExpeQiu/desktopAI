@@ -3,14 +3,14 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from backend.config import ROOT, settings
+from backend.config import DATA_DIR, settings
 
 
 def tail_logs(limit: int = 80) -> list[dict]:
     limit = max(1, min(int(limit), 300))
     log_dir = Path(settings.log_dir)
     if not log_dir.is_absolute():
-        log_dir = ROOT / log_dir
+        log_dir = DATA_DIR / log_dir
     path = log_dir / "ox-steward.log"
     if not path.exists():
         return []

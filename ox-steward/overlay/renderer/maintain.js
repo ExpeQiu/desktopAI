@@ -10,7 +10,19 @@ const channel = "BroadcastChannel" in window ? new BroadcastChannel("ox-steward-
 
 let status = null;
 let selectedAvatar = "digital-human.png";
+let selectedPose = "idle";
+const POSE_OPTIONS = [
+  ["idle", "站立"],
+  ["walk", "行走"],
+  ["sit", "坐下"],
+  ["handstand", "倒立"],
+  ["flip", "翻跟头"],
+  ["sleep", "睡觉"],
+];
 let logItems = [];
+let reminderItems = [];
+let calView = "day";
+let calCursor = new Date();
 
 function $(id) {
   return document.getElementById(id);
@@ -24,6 +36,7 @@ function showPage(name) {
     el.classList.toggle("on", el.id === `page-${name}`);
   });
   if (name === "remind") loadReminders();
+  if (name === "recurring") loadRecurring();
   if (name === "logs") loadLogs();
   if (name === "quote") loadQuote();
 }
@@ -45,10 +58,11 @@ function paintOverview() {
   $("overviewCards").innerHTML = [
     ["当前后端", status.backend],
     ["配置后端", status.backend_configured],
+    ["OpenClaw Agent", status.openclaw_agent_id || "-"],
     ["场景数", String((status.scenes || []).length)],
     ["提醒数", String(status.reminders_count || 0)],
     ["形象", rt.avatar_file || "-"],
-    ["走动", rt.walk_wanted ? "开" : "关"],
+    ["姿态", POSE_OPTIONS.find((item) => item[0] === (rt.pose_action || (rt.walk_wanted ? "walk" : "idle")))?.[1] || "-"],
     ["喝水提醒", rt.water_remind ? "开" : "关"],
     ["头顶", rt.head_mode === "pin" ? "固定" : (rt.head_mode === "quote" ? "行情" : "最近")],
     ["置顶", rt.always_on_top ? "开" : "关"],
@@ -62,9 +76,12 @@ function paintAvatarForm() {
   $("walkSpeed").value = rt.walk_speed;
   $("avatarScale").value = rt.avatar_scale;
   $("quoteInterval").value = rt.quote_interval_sec;
-  $("walkWanted").checked = Boolean(rt.walk_wanted);
   $("alwaysOnTop").checked = Boolean(rt.always_on_top);
   $("waterRemind").checked = rt.water_remind !== false;
+  selectedPose = rt.pose_action || (rt.walk_wanted ? "walk" : "idle");
+  $("poseList").innerHTML = POSE_OPTIONS.map(([id, label]) => (
+    `<button type="button" class="pose-opt ${id === selectedPose ? "on" : ""}" data-pose="${id}">${label}</button>`
+  )).join("");
   paintHeadForm();
   $("sideName").textContent = rt.display_name || "数字人";
   selectedAvatar = rt.avatar_file || (status.avatars || [])[0] || "digital-human.png";
@@ -76,6 +93,15 @@ function paintAvatarForm() {
     </button>`
   )).join("");
 }
+
+document.getElementById("poseList").addEventListener("click", (event) => {
+  const btn = event.target.closest(".pose-opt");
+  if (!btn) return;
+  selectedPose = btn.dataset.pose;
+  document.querySelectorAll(".pose-opt").forEach((el) => {
+    el.classList.toggle("on", el.dataset.pose === selectedPose);
+  });
+});
 
 document.getElementById("avatarList").addEventListener("click", (event) => {
   const btn = event.target.closest(".avatar-opt");
@@ -167,7 +193,7 @@ $("avatarForm").addEventListener("submit", async (event) => {
       body: JSON.stringify({
         display_name: $("displayName").value.trim() || "数字人",
         avatar_file: selectedAvatar,
-        walk_wanted: $("walkWanted").checked,
+        pose_action: selectedPose,
         walk_speed: Number($("walkSpeed").value),
         avatar_scale: Number($("avatarScale").value),
         always_on_top: $("alwaysOnTop").checked,
@@ -193,13 +219,177 @@ $("avatarForm").addEventListener("submit", async (event) => {
   }
 });
 
+function esc(text) {
+  return String(text)
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
+function pad2(n) {
+  return String(n).padStart(2, "0");
+}
+
+function parseDue(raw) {
+  if (!raw) return null;
+  const d = new Date(raw);
+  if (!Number.isNaN(d.getTime())) return d;
+  const m = String(raw).match(/^(\d{4}-\d{2}-\d{2})[T ](\d{2}:\d{2})/);
+  if (!m) return null;
+  const fallback = new Date(`${m[1]}T${m[2]}:00`);
+  return Number.isNaN(fallback.getTime()) ? null : fallback;
+}
+
+function ymd(d) {
+  return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
+}
+
+function toLocalInput(d) {
+  return `${ymd(d)}T${pad2(d.getHours())}:${pad2(d.getMinutes())}`;
+}
+
+function fromLocalInput(value) {
+  const m = String(value).match(/^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})/);
+  if (!m) return new Date(value);
+  return new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]), Number(m[4]), Number(m[5]));
+}
+
+function startOfDay(d) {
+  const x = new Date(d);
+  x.setHours(0, 0, 0, 0);
+  return x;
+}
+
+function startOfWeek(d) {
+  const x = startOfDay(d);
+  const weekday = x.getDay();
+  x.setDate(x.getDate() + (weekday === 0 ? -6 : 1 - weekday));
+  return x;
+}
+
+function sameDay(a, b) {
+  return ymd(a) === ymd(b);
+}
+
+function weekdayLabel(d) {
+  return ["日", "一", "二", "三", "四", "五", "六"][d.getDay()];
+}
+
+function remindersOn(date) {
+  const key = ymd(date);
+  return reminderItems.filter((item) => {
+    const due = parseDue(item.due_at);
+    return due && ymd(due) === key;
+  });
+}
+
+function remindersAtHour(date, hour) {
+  return remindersOn(date).filter((item) => {
+    const due = parseDue(item.due_at);
+    return due && due.getHours() === hour;
+  });
+}
+
+function pickSlot(date) {
+  calCursor = new Date(date);
+  $("remindDue").value = toLocalInput(date);
+  $("remindTitle").focus();
+  paintCalendar();
+}
+
+function paintCalendar() {
+  const board = $("calGrid");
+  const title = $("calTitle");
+  if (!board || !title) return;
+  document.querySelectorAll(".cal-mode").forEach((btn) => {
+    btn.classList.toggle("on", btn.dataset.calView === calView);
+  });
+  const today = new Date();
+  if (calView === "month") {
+    title.textContent = `${calCursor.getFullYear()}年${calCursor.getMonth() + 1}月`;
+    board.innerHTML = renderMonth(today);
+  } else if (calView === "week") {
+    const start = startOfWeek(calCursor);
+    const end = new Date(start);
+    end.setDate(start.getDate() + 6);
+    title.textContent = `${start.getMonth() + 1}月${start.getDate()}日 – ${end.getMonth() + 1}月${end.getDate()}日`;
+    board.innerHTML = renderWeek(start, today);
+  } else {
+    title.textContent = `${calCursor.getFullYear()}年${calCursor.getMonth() + 1}月${calCursor.getDate()}日 周${weekdayLabel(calCursor)}`;
+    board.innerHTML = renderDay(calCursor, today);
+  }
+}
+
+function renderMonth(today) {
+  const first = new Date(calCursor.getFullYear(), calCursor.getMonth(), 1);
+  const gridStart = startOfWeek(first);
+  const cells = [];
+  for (let i = 0; i < 42; i += 1) {
+    const day = new Date(gridStart);
+    day.setDate(gridStart.getDate() + i);
+    const items = remindersOn(day);
+    const chips = items.slice(0, 3).map((item) => `<span class="chip">${esc(item.title)}</span>`).join("");
+    const extra = items.length > 3 ? `<span class="chip">+${items.length - 3}</span>` : "";
+    cells.push(
+      `<button type="button" class="cal-day${day.getMonth() === calCursor.getMonth() ? "" : " out"}${sameDay(day, today) ? " today" : ""}${sameDay(day, calCursor) ? " on" : ""}" data-cal-date="${ymd(day)}">
+        <span class="num">${day.getDate()}</span>${chips}${extra}
+      </button>`,
+    );
+  }
+  const heads = ["一", "二", "三", "四", "五", "六", "日"].map((name) => `<span>${name}</span>`).join("");
+  return `<div class="cal-weekdays">${heads}</div><div class="cal-month">${cells.join("")}</div>`;
+}
+
+function renderWeek(start, today) {
+  const days = Array.from({ length: 7 }, (_, i) => {
+    const d = new Date(start);
+    d.setDate(start.getDate() + i);
+    return d;
+  });
+  const heads = [`<span class="head"></span>`].concat(
+    days.map((d) => `<span class="head${sameDay(d, today) ? " today" : ""}">${d.getDate()} 周${weekdayLabel(d)}</span>`),
+  ).join("");
+  const hours = [];
+  for (let hour = 8; hour <= 21; hour += 1) {
+    const slots = days.map((d) => {
+      const cell = new Date(d);
+      cell.setHours(hour, 0, 0, 0);
+      const items = remindersAtHour(d, hour);
+      const chips = items.map((item) => `<span class="chip">${esc(item.title)}</span>`).join("");
+      const now = today.getHours() === hour && sameDay(d, today);
+      return `<button type="button" class="cal-slot${now ? " now" : ""}" data-cal-slot="${toLocalInput(cell)}">${chips}</button>`;
+    }).join("");
+    hours.push(`<span class="hour">${pad2(hour)}:00</span>${slots}`);
+  }
+  return `<div class="cal-week">${heads}${hours.join("")}</div>`;
+}
+
+function renderDay(date, today) {
+  const rows = [];
+  for (let hour = 7; hour <= 22; hour += 1) {
+    const cell = new Date(date);
+    cell.setHours(hour, 0, 0, 0);
+    const items = remindersAtHour(date, hour);
+    const chips = items.map((item) => `<span class="chip">${esc(item.title)}</span>`).join("");
+    const now = today.getHours() === hour && sameDay(date, today);
+    rows.push(
+      `<div class="cal-hour-row">
+        <span class="hour">${pad2(hour)}:00</span>
+        <button type="button" class="cal-slot${now ? " now" : ""}" data-cal-slot="${toLocalInput(cell)}">${chips || ""}</button>
+      </div>`,
+    );
+  }
+  return `<div class="cal-day-list">${rows.join("")}</div>`;
+}
+
 async function loadReminders() {
   const resp = await fetch(`${API}/api/v1/reminders`);
-  const items = await resp.json();
+  reminderItems = await resp.json();
   $("remindList").innerHTML = "";
-  items.forEach((item) => {
+  reminderItems.forEach((item) => {
     const li = document.createElement("li");
-    li.innerHTML = `<span>${String(item.due_at).replace("T", " ").slice(0, 16)} ${item.title}</span>`;
+    li.innerHTML = `<span>${esc(String(item.due_at).replace("T", " ").slice(0, 16))} ${esc(item.title)}</span>`;
     const btn = document.createElement("button");
     btn.type = "button";
     btn.textContent = "删";
@@ -211,6 +401,7 @@ async function loadReminders() {
     li.appendChild(btn);
     $("remindList").appendChild(li);
   });
+  paintCalendar();
 }
 
 function paintHeadForm() {
@@ -267,6 +458,45 @@ $("remindForm").addEventListener("submit", async (event) => {
   loadStatus().catch(() => {});
 });
 
+document.querySelectorAll(".cal-mode").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    calView = btn.dataset.calView;
+    paintCalendar();
+  });
+});
+
+$("calPrev").addEventListener("click", () => {
+  if (calView === "month") calCursor.setMonth(calCursor.getMonth() - 1);
+  else calCursor.setDate(calCursor.getDate() - (calView === "week" ? 7 : 1));
+  paintCalendar();
+});
+
+$("calNext").addEventListener("click", () => {
+  if (calView === "month") calCursor.setMonth(calCursor.getMonth() + 1);
+  else calCursor.setDate(calCursor.getDate() + (calView === "week" ? 7 : 1));
+  paintCalendar();
+});
+
+$("calToday").addEventListener("click", () => {
+  calCursor = new Date();
+  paintCalendar();
+});
+
+$("calGrid").addEventListener("click", (event) => {
+  const dayBtn = event.target.closest("[data-cal-date]");
+  if (dayBtn) {
+    const [year, month, day] = dayBtn.dataset.calDate.split("-").map(Number);
+    const picked = new Date(year, month - 1, day, 9, 0, 0);
+    calView = "day";
+    pickSlot(picked);
+    return;
+  }
+  const slotBtn = event.target.closest("[data-cal-slot]");
+  if (slotBtn) {
+    pickSlot(fromLocalInput(slotBtn.dataset.calSlot));
+  }
+});
+
 $("demoWater").addEventListener("click", async () => {
   $("demoWaterMsg").textContent = "正在通知数字人…";
   $("demoWaterMsg").className = "msg";
@@ -274,7 +504,7 @@ $("demoWater").addEventListener("click", async () => {
     const resp = await fetch(`${API}/api/v1/cues/play`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ kind: "water", demo: true }),
+      body: JSON.stringify({ kind: "water", demo: true, recurring_id: "water" }),
     });
     const cue = await resp.json();
     if (!resp.ok) {
@@ -288,6 +518,125 @@ $("demoWater").addEventListener("click", async () => {
   } catch (err) {
     $("demoWaterMsg").textContent = err.message;
     $("demoWaterMsg").className = "msg err";
+  }
+});
+
+function syncRecurringFields() {
+  const every = $("recEvery").value;
+  $("recWeekdayWrap").classList.toggle("hidden", every !== "week");
+  $("recTimeWrap").classList.toggle("hidden", every !== "day" && every !== "week");
+  $("recMinuteWrap").classList.toggle("hidden", every !== "hour");
+}
+
+$("recEvery").addEventListener("change", syncRecurringFields);
+$("openRecurring").addEventListener("click", () => {
+  showPage("recurring");
+  $("recFillWater").click();
+});
+
+$("recFillWater").addEventListener("click", () => {
+  $("recTitle").value = "半点喝水";
+  $("recText").value = "主人，该喝水了～！";
+  $("recEvery").value = "half_hour";
+  syncRecurringFields();
+});
+
+function recurringPayload() {
+  const every = $("recEvery").value;
+  const time = ($("recTime").value || "09:00").split(":");
+  const hour = Number(time[0] || 9);
+  const minuteFromTime = Number(time[1] || 0);
+  return {
+    title: $("recTitle").value.trim(),
+    text: $("recText").value.trim(),
+    every,
+    weekday: Number($("recWeekday").value),
+    hour: every === "hour" ? 0 : hour,
+    minute: every === "hour" ? Number($("recMinute").value || 0) : minuteFromTime,
+    enabled: true,
+  };
+}
+
+async function loadRecurring() {
+  syncRecurringFields();
+  const resp = await fetch(`${API}/api/v1/recurring`);
+  const items = await resp.json();
+  $("recurringList").innerHTML = "";
+  items.forEach((item) => {
+    const li = document.createElement("li");
+    const badge = item.builtin ? "内置 · " : "";
+    li.innerHTML = `<span><strong>${esc(item.title)}</strong><span class="meta">${badge}${esc(item.schedule || "")} · ${esc(item.text)}</span></span>`;
+    const actions = document.createElement("div");
+    actions.className = "actions";
+    const demo = document.createElement("button");
+    demo.type = "button";
+    demo.className = "ok-btn";
+    demo.textContent = "演示";
+    demo.addEventListener("click", async () => {
+      const respDemo = await fetch(`${API}/api/v1/cues/play`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ kind: item.builtin ? "water" : "recurring", demo: true, recurring_id: item.id }),
+      });
+      const cue = await respDemo.json();
+      if (respDemo.ok && channel) channel.postMessage({ type: "cue", payload: cue });
+      $("recurringMsg").textContent = respDemo.ok ? "已发出演示。" : (cue.detail || "演示失败");
+      $("recurringMsg").className = respDemo.ok ? "msg ok" : "msg err";
+    });
+    const toggle = document.createElement("button");
+    toggle.type = "button";
+    toggle.className = "ok-btn";
+    toggle.textContent = item.enabled ? "关闭" : "开启";
+    toggle.addEventListener("click", async () => {
+      await fetch(`${API}/api/v1/recurring/${item.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ enabled: !item.enabled }),
+      });
+      loadRecurring();
+      loadStatus().catch(() => {});
+    });
+    actions.appendChild(demo);
+    actions.appendChild(toggle);
+    if (!item.builtin) {
+      const del = document.createElement("button");
+      del.type = "button";
+      del.textContent = "删";
+      del.addEventListener("click", async () => {
+        await fetch(`${API}/api/v1/recurring/${item.id}`, { method: "DELETE" });
+        loadRecurring();
+      });
+      actions.appendChild(del);
+    }
+    li.appendChild(actions);
+    $("recurringList").appendChild(li);
+  });
+}
+
+$("recurringForm").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  $("recurringMsg").textContent = "保存中…";
+  $("recurringMsg").className = "msg";
+  try {
+    const resp = await fetch(`${API}/api/v1/recurring`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(recurringPayload()),
+    });
+    const data = await resp.json();
+    if (!resp.ok) {
+      $("recurringMsg").textContent = data.detail || "保存失败";
+      $("recurringMsg").className = "msg err";
+      return;
+    }
+    $("recTitle").value = "";
+    $("recText").value = "";
+    $("recurringMsg").textContent = `已添加「${data.title}」`;
+    $("recurringMsg").className = "msg ok";
+    loadRecurring();
+  } catch (err) {
+    $("recurringMsg").textContent = err.message;
+    $("recurringMsg").className = "msg err";
   }
 });
 

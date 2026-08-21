@@ -36,7 +36,9 @@ let avatarFile = "digital-human.png";
 let poseSet = null;
 let poseIndex = 0;
 let poseMode = "idle";
+let poseAction = "idle";
 let lastPoseAt = 0;
+const POSE_ACTIONS = ["idle", "walk", "sit", "handstand", "flip", "sleep"];
 
 function poseBase(file) {
   return String(file || "digital-human.png").replace(/\.[^.]+$/, "");
@@ -58,29 +60,94 @@ function setPoseSrc(src) {
   oxImg.src = src;
 }
 
+function facingUser(mode) {
+  return mode === "front" || mode === "idle";
+}
+
+function poseSrcFor(mode) {
+  if (!poseSet) return `./assets/${avatarFile}`;
+  if (mode === "sit") return poseSet.sit || poseSet.front;
+  if (mode === "handstand") return poseSet.handstand || poseSet.front;
+  if (mode === "sleep") return poseSet.sleep || poseSet.front;
+  if (mode === "flip") {
+    const frames = poseSet.flip && poseSet.flip.length ? poseSet.flip : poseSet.walk;
+    return frames[poseIndex % frames.length];
+  }
+  if (facingUser(mode)) return poseSet.front;
+  if (mode === "turn") return poseSet.turn;
+  if (poseSet.walk && poseSet.walk.length) return poseSet.walk[poseIndex % poseSet.walk.length];
+  return poseSet.front || `./assets/${avatarFile}`;
+}
+
 function setPoseMode(mode) {
   poseMode = mode;
   oxWrap.classList.toggle("posed", Boolean(poseSet));
-  oxWrap.classList.toggle("front-pose", Boolean(poseSet) && mode === "front");
-  if (!poseSet) {
-    setPoseSrc(`./assets/${avatarFile}`);
+  oxWrap.classList.toggle("front-pose", Boolean(poseSet) && facingUser(mode));
+  oxWrap.classList.toggle("facing", Boolean(poseSet) && (facingUser(mode) || mode === "turn"));
+  if (facingUser(mode)) oxWrap.classList.remove("left");
+  if (mode === "sit" || mode === "sleep" || mode === "handstand" || mode === "flip") {
+    oxWrap.classList.remove("left", "facing", "front-pose");
+  }
+  setPoseSrc(poseSrcFor(mode));
+}
+
+function clearActionClasses() {
+  POSE_ACTIONS.forEach((name) => oxWrap.classList.remove(`act-${name}`));
+}
+
+function applyActionPose() {
+  walking = poseAction === "walk" && !panelOpen && !dragging && !scripted;
+  clearActionClasses();
+  oxWrap.classList.add(`act-${poseAction}`);
+  oxWrap.classList.toggle("idle", !walking && poseAction !== "flip");
+  if (walking) {
+    setPoseMode("walk");
     return;
   }
-  if (mode === "front") setPoseSrc(poseSet.front);
-  else if (mode === "turn") setPoseSrc(poseSet.turn);
-  else setPoseSrc(poseSet.walk[poseIndex % poseSet.walk.length]);
+  if (POSE_ACTIONS.includes(poseAction) && poseAction !== "walk") setPoseMode(poseAction);
+  else setPoseMode("idle");
+}
+
+function setPoseAction(action) {
+  poseAction = POSE_ACTIONS.includes(action) ? action : "idle";
+  walkWanted = poseAction === "walk";
+  applyActionPose();
+  syncWalkMenu();
+}
+
+function persistPose(action) {
+  setPoseAction(action);
+  fetch(`${API}/api/v1/maintain/runtime`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ pose_action: poseAction }),
+  }).catch(() => {});
 }
 
 function tickWalkPose(moveSpeed) {
-  if (!poseSet || !walking || poseMode === "front" || poseMode === "turn") return;
+  if (dragging) return;
+  if (walking && poseSet && poseSet.walk && poseSet.walk.length && poseMode !== "front" && poseMode !== "turn") {
+    const now = performance.now();
+    const sp = Math.max(Number(moveSpeed) || speed, 0.7);
+    const interval = Math.max(88, 210 / sp);
+    if (now - lastPoseAt < interval) return;
+    lastPoseAt = now;
+    poseIndex = (poseIndex + 1) % poseSet.walk.length;
+    poseMode = "walk";
+    setPoseSrc(poseSet.walk[poseIndex]);
+    oxWrap.classList.toggle("step", poseIndex % 2 === 0);
+    return;
+  }
+  if (scripted) return;
+  if (poseAction !== "flip") return;
+  const frames = poseSet && poseSet.flip && poseSet.flip.length ? poseSet.flip : null;
+  if (!frames) return;
   const now = performance.now();
-  const sp = Math.max(Number(moveSpeed) || speed, 0.7);
-  const interval = Math.max(88, 210 / sp);
-  if (now - lastPoseAt < interval) return;
+  if (now - lastPoseAt < 140) return;
   lastPoseAt = now;
-  poseIndex = (poseIndex + 1) % poseSet.walk.length;
-  poseMode = "walk";
-  setPoseSrc(poseSet.walk[poseIndex]);
+  poseIndex = (poseIndex + 1) % frames.length;
+  poseMode = "flip";
+  setPoseSrc(frames[poseIndex]);
   oxWrap.classList.toggle("step", poseIndex % 2 === 0);
 }
 
@@ -88,24 +155,42 @@ async function loadPoseSet(file) {
   avatarFile = file || "digital-human.png";
   const base = poseBase(avatarFile);
   const walk = [1, 2, 3, 4].map((i) => `./assets/${base}-walk-${i}.png`);
-  const ready = await probeImage(walk[0]);
-  if (!ready) {
+  const sit = `./assets/${base}-sit.png`;
+  const handstand = `./assets/${base}-handstand.png`;
+  const sleep = `./assets/${base}-sleep.png`;
+  const flip = [1, 2, 3].map((i) => `./assets/${base}-flip-${i}.png`);
+  const [walkOk, sitOk, handOk, sleepOk, flipOk] = await Promise.all([
+    probeImage(walk[0]),
+    probeImage(sit),
+    probeImage(handstand),
+    probeImage(sleep),
+    probeImage(flip[0]),
+  ]);
+  if (!walkOk && !sitOk && !handOk && !sleepOk && !flipOk) {
     poseSet = null;
-    oxWrap.classList.remove("posed", "step", "front-pose");
-    setPoseSrc(`./assets/${avatarFile}`);
+    oxWrap.classList.remove("posed", "step", "front-pose", "facing");
+    applyActionPose();
     return;
   }
   poseSet = {
-    walk,
-    front: `./assets/${base}-front.png`,
+    walk: walkOk ? walk : [],
+    front: `./assets/${base}-front.png?v=face`,
     turn: `./assets/${base}-turn.png`,
+    sit: sitOk ? sit : null,
+    handstand: handOk ? handstand : null,
+    sleep: sleepOk ? sleep : null,
+    flip: flipOk ? flip : [],
   };
-  walk.concat([poseSet.front, poseSet.turn]).forEach((src) => {
-    const img = new Image();
-    img.src = src;
-  });
+  [poseSet.front, poseSet.turn, poseSet.sit, poseSet.handstand, poseSet.sleep]
+    .concat(poseSet.walk)
+    .concat(poseSet.flip)
+    .filter(Boolean)
+    .forEach((src) => {
+      const img = new Image();
+      img.src = src;
+    });
   oxWrap.classList.add("posed");
-  setPoseMode(walking ? "walk" : "idle");
+  applyActionPose();
 }
 
 function interacting() {
@@ -118,29 +203,27 @@ function setIgnore(ignore) {
 
 function applyPos() {
   if (desktop) desktop.move(winX, winY);
-  if (!oxWrap.classList.contains("facing")) {
+  if (!oxWrap.classList.contains("facing") && poseAction === "walk") {
     oxWrap.classList.toggle("left", dir < 0);
+  } else if (poseAction !== "walk") {
+    oxWrap.classList.remove("left");
   }
   oxWrap.classList.toggle("idle", !walking);
   try {
-    localStorage.setItem("ox-stay", JSON.stringify({ x: winX, y: winY, walkWanted }));
+    localStorage.setItem("ox-stay", JSON.stringify({ x: winX, y: winY, walkWanted, poseAction }));
   } catch (_err) {
     /* ignore */
   }
 }
 
 function syncWalkMenu() {
-  const btn = document.querySelector('[data-action="pause"]');
-  if (btn) btn.textContent = walkWanted ? "停留原地" : "开始走动";
+  document.querySelectorAll("[data-action='pose']").forEach((btn) => {
+    btn.classList.toggle("on", btn.dataset.pose === poseAction);
+  });
 }
 
 function setWalkWanted(on) {
-  walkWanted = on;
-  walking = walkWanted && !panelOpen && !dragging && !scripted;
-  oxWrap.classList.toggle("idle", !walking);
-  if (walking) setPoseMode("walk");
-  else if (poseMode === "walk") setPoseMode("idle");
-  syncWalkMenu();
+  setPoseAction(on ? "walk" : "idle");
 }
 
 async function initArea() {
@@ -156,7 +239,7 @@ async function initArea() {
   if (restored && Number.isFinite(restored.x) && Number.isFinite(restored.y)) {
     winX = restored.x;
     winY = restored.y;
-    setWalkWanted(Boolean(restored.walkWanted));
+    setPoseAction(restored.poseAction || (restored.walkWanted ? "walk" : "idle"));
   } else {
     winX = area.x + Math.max(40, area.width - PET_W - 80);
     winY = area.y + Math.max(40, area.height - PET_H - 40);
@@ -198,9 +281,7 @@ function finishCue() {
   hideSpeech();
   oxWrap.classList.remove("facing", "speaking");
   scripted = null;
-  walking = walkWanted && !panelOpen && !dragging;
-  oxWrap.classList.toggle("idle", !walking);
-  setPoseMode(walking ? "walk" : "idle");
+  applyActionPose();
   applyPos();
   if (alwaysShowHead) showTicker();
   if (!interacting()) setIgnore(true);
@@ -329,6 +410,8 @@ function loop() {
       applyPos();
       tickWalkPose(step);
     }
+  } else if (poseAction === "flip" && !dragging && !panelOpen && !scripted) {
+    tickWalkPose(speed);
   } else if (walking && !dragging && !panelOpen && !scripted) {
     winX += dir * speed;
     const minX = area.x + 8;
@@ -414,7 +497,7 @@ window.addEventListener("mouseup", () => {
   dragging = false;
   pet.classList.remove("dragging");
   walking = walkWanted && !panelOpen && !scripted;
-  oxWrap.classList.toggle("idle", !walking);
+  applyActionPose();
   if (!interacting()) setIgnore(true);
 });
 
@@ -444,8 +527,9 @@ menu.addEventListener("click", (event) => {
   menu.classList.add("hidden");
   if (action === "chat") openPanel("chat");
   if (action === "remind") openPanel("remind");
+  if (action === "journal") openPanel("journal");
   if (action === "maintain") openMaintain();
-  if (action === "pause") setWalkWanted(!walkWanted);
+  if (action === "pose") persistPose(event.target.dataset.pose);
   if (action === "quit") quitApp();
 });
 
@@ -464,9 +548,10 @@ function openPanel(tab) {
 
 function closePanel() {
   panelOpen = false;
+  flushJournal(true);
   chatPanel.classList.add("hidden");
   walking = walkWanted && !scripted;
-  oxWrap.classList.toggle("idle", !walking);
+  applyActionPose();
   if (desktop) {
     desktop.resize(false);
     desktop.setFocusable(false);
@@ -481,8 +566,9 @@ function switchTab(name) {
   document.querySelectorAll(".tab-body").forEach((el) => {
     el.classList.toggle("hidden", el.id !== `tab-${name}`);
   });
+  if (name !== "journal") flushJournal(true);
   if (name === "remind") loadReminders();
-  if (name === "settings") loadHealth();
+  if (name === "journal") loadJournal();
 }
 
 document.querySelectorAll(".tab").forEach((btn) => {
@@ -506,10 +592,16 @@ document.getElementById("chatForm").addEventListener("submit", async (event) => 
   if (!text) return;
   input.value = "";
   addMsg("user", text);
+  const thinking = document.createElement("div");
+  thinking.className = "msg ox";
+  thinking.textContent = "管家思考中…";
+  messagesEl.appendChild(thinking);
+  messagesEl.scrollTop = messagesEl.scrollHeight;
   try {
     const resp = await fetch(`${API}/api/v1/chat`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
+      signal: AbortSignal.timeout(180000),
       body: JSON.stringify({
         user_message: text,
         scene_id: "auto",
@@ -517,6 +609,7 @@ document.getElementById("chatForm").addEventListener("submit", async (event) => 
       }),
     });
     const data = await resp.json();
+    thinking.remove();
     if (!resp.ok) {
       addMsg("ox", data.detail?.error === "missing_context"
         ? `缺少上下文：${(data.detail.missing || []).join(", ")}`
@@ -529,6 +622,7 @@ document.getElementById("chatForm").addEventListener("submit", async (event) => 
     if (data.scene_id === "quote") refreshQuote();
     if (data.scene_id === "remind") loadReminders();
   } catch (err) {
+    thinking.remove();
     addMsg("ox", `连不上管家：${err.message}`);
   }
 });
@@ -654,13 +748,139 @@ document.getElementById("remindForm").addEventListener("submit", async (event) =
   refreshHead().catch(() => {});
 });
 
-async function loadHealth() {
-  const resp = await fetch(`${API}/health`);
-  const data = await resp.json();
-  document.getElementById("backendName").textContent = data.backend;
-  document.getElementById("mockFlag").textContent = data.ai_mock_mode;
-  document.getElementById("sceneList").textContent = (data.scenes || []).join(", ");
+let journalDate = "";
+let journalSaved = "";
+let journalTimer = null;
+let journalSaving = false;
+
+function todayIso() {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 }
+
+function shiftIso(iso, days) {
+  const [y, m, d] = iso.split("-").map(Number);
+  const dt = new Date(y, m - 1, d);
+  dt.setDate(dt.getDate() + days);
+  return `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, "0")}-${String(dt.getDate()).padStart(2, "0")}`;
+}
+
+function setJournalStatus(text, ok) {
+  const el = document.getElementById("journalStatus");
+  el.textContent = text || "";
+  el.style.color = ok === false ? "#ffb4b4" : ok ? "#2fce7a" : "";
+}
+
+function paintJournal(note) {
+  journalDate = note.date;
+  journalSaved = note.content || "";
+  document.getElementById("journalTitle").textContent = `记事 · ${note.date}`;
+  document.getElementById("journalPath").textContent = note.storage_label || note.storage;
+  document.getElementById("journalPath").title = note.path || "";
+  const editor = document.getElementById("journalEditor");
+  if (editor.value !== journalSaved) editor.value = journalSaved;
+  setJournalStatus(note.exists ? "已载入" : "新日记", true);
+}
+
+async function loadJournal(date) {
+  const query = date || journalDate || todayIso();
+  try {
+    const resp = await fetch(`${API}/api/v1/journal?date=${encodeURIComponent(query)}`);
+    if (!resp.ok) {
+      setJournalStatus("读取失败", false);
+      return;
+    }
+    paintJournal(await resp.json());
+  } catch (err) {
+    setJournalStatus(err.message || "读取失败", false);
+  }
+}
+
+async function flushJournal(silent) {
+  const editor = document.getElementById("journalEditor");
+  if (!editor) return;
+  const content = editor.value;
+  if (content === journalSaved) return;
+  if (journalSaving) return;
+  journalSaving = true;
+  if (!silent) setJournalStatus("保存中…");
+  try {
+    const resp = await fetch(`${API}/api/v1/journal`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ date: journalDate || todayIso(), content }),
+    });
+    if (!resp.ok) {
+      setJournalStatus("保存失败", false);
+      return;
+    }
+    paintJournal(await resp.json());
+    if (!silent) setJournalStatus("已保存", true);
+  } catch (err) {
+    setJournalStatus(err.message || "保存失败", false);
+  } finally {
+    journalSaving = false;
+  }
+}
+
+function scheduleJournalSave() {
+  if (journalTimer) clearTimeout(journalTimer);
+  journalTimer = setTimeout(() => flushJournal(false), 1500);
+}
+
+function insertJournalText(text, asBlock) {
+  const editor = document.getElementById("journalEditor");
+  editor.focus();
+  const start = editor.selectionStart;
+  const value = editor.value;
+  const prefix = asBlock && value.trim() ? "\n\n" : (value && !value.endsWith("\n") ? "\n" : "");
+  editor.value = `${value.slice(0, start)}${prefix}${text}${value.slice(start)}`;
+  editor.selectionStart = editor.selectionEnd = start + prefix.length + text.length;
+  scheduleJournalSave();
+}
+
+document.getElementById("journalEditor").addEventListener("input", scheduleJournalSave);
+document.getElementById("journalPrev").addEventListener("click", async () => {
+  await flushJournal(true);
+  loadJournal(shiftIso(journalDate || todayIso(), -1));
+});
+document.getElementById("journalNext").addEventListener("click", async () => {
+  await flushJournal(true);
+  loadJournal(shiftIso(journalDate || todayIso(), 1));
+});
+document.getElementById("journalToday").addEventListener("click", async () => {
+  await flushJournal(true);
+  loadJournal(todayIso());
+});
+document.querySelectorAll(".journal-tools button").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    if (btn.dataset.block) insertJournalText(btn.dataset.block, true);
+    else insertJournalText(btn.dataset.md || "", false);
+  });
+});
+document.getElementById("journalAppendForm").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const input = document.getElementById("journalAppend");
+  const text = input.value.trim();
+  if (!text) return;
+  await flushJournal(true);
+  try {
+    const resp = await fetch(`${API}/api/v1/journal/append`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ date: journalDate || todayIso(), text }),
+    });
+    if (!resp.ok) {
+      setJournalStatus("写入失败", false);
+      return;
+    }
+    input.value = "";
+    paintJournal(await resp.json());
+    setJournalStatus("已写入", true);
+  } catch (err) {
+    setJournalStatus(err.message || "写入失败", false);
+  }
+});
 
 function quitApp() {
   if (desktop) desktop.quit();
@@ -690,12 +910,16 @@ function ensureIntervalOption(sec) {
 function applyRuntime(rt) {
   if (!rt) return;
   if (typeof rt.walk_speed === "number") speed = rt.walk_speed;
-  if (typeof rt.walk_wanted === "boolean") setWalkWanted(rt.walk_wanted);
+  if (rt.pose_action) poseAction = rt.pose_action;
+  else if (typeof rt.walk_wanted === "boolean") poseAction = rt.walk_wanted ? "walk" : "idle";
+  walkWanted = poseAction === "walk";
   if (typeof rt.avatar_scale === "number") {
     document.documentElement.style.setProperty("--avatar-scale", String(rt.avatar_scale));
   }
   if (rt.avatar_file) {
-    loadPoseSet(rt.avatar_file).catch(() => {});
+    loadPoseSet(rt.avatar_file).catch(() => applyActionPose());
+  } else {
+    applyActionPose();
   }
   if (rt.display_name) {
     const title = document.getElementById("chatTitle");
@@ -720,7 +944,6 @@ async function loadRuntime() {
 }
 
 document.getElementById("quitBtn").addEventListener("click", quitApp);
-document.getElementById("openMaintainBtn").addEventListener("click", openMaintain);
 
 if ("BroadcastChannel" in window) {
   const channel = new BroadcastChannel("ox-steward-runtime");

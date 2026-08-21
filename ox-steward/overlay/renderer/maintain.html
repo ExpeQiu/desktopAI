@@ -22,7 +22,9 @@
         <button type="button" class="nav" data-page="head">头顶</button>
         <button type="button" class="nav" data-page="scenes">场景 / 技能</button>
         <button type="button" class="nav" data-page="quote">行情</button>
-        <button type="button" class="nav" data-page="remind">提醒</button>
+        <button type="button" class="nav" data-page="remind">日程</button>
+        <button type="button" class="nav" data-page="recurring">提醒</button>
+        <button type="button" class="nav" data-page="journal">记事</button>
         <button type="button" class="nav" data-page="logs">日志</button>
       </nav>
     </aside>
@@ -55,9 +57,12 @@
             <label>行走速度 <input id="walkSpeed" type="number" min="0.2" max="4" step="0.1" /></label>
             <label>缩放 <input id="avatarScale" type="number" min="0.5" max="2" step="0.05" /></label>
             <label>行情刷新(秒) <input id="quoteInterval" type="number" min="5" max="300" step="5" /></label>
-            <label class="check"><input id="walkWanted" type="checkbox" /> 走动</label>
             <label class="check"><input id="alwaysOnTop" type="checkbox" /> 始终置顶</label>
             <label class="check"><input id="waterRemind" type="checkbox" /> 半点喝水提醒</label>
+            <div class="span2">
+              <p class="hint">姿态动作（保存后同步到桌面）</p>
+              <div class="poses" id="poseList"></div>
+            </div>
             <div class="span2">
               <p class="hint">可选形象</p>
               <div class="avatars" id="avatarList"></div>
@@ -131,7 +136,16 @@
 
       <section class="page" id="page-remind">
         <div class="card">
-          <h2>本地提醒</h2>
+          <h2>半点喝水</h2>
+          <p class="hint">整点与半点，数字人会走到屏幕中间、转向面对你，并说出「主人，该喝水了～！」</p>
+          <div class="row">
+            <button type="button" id="demoWater">演示喝水提醒</button>
+            <button type="button" id="openRecurring" class="ghost">去提醒页</button>
+          </div>
+          <p class="msg" id="demoWaterMsg"></p>
+        </div>
+        <div class="card">
+          <h2>日程条目</h2>
           <form id="remindForm" class="row">
             <input id="remindTitle" placeholder="提醒内容" required />
             <input id="remindDue" type="datetime-local" required />
@@ -140,10 +154,63 @@
           <ul id="remindList" class="remind"></ul>
         </div>
         <div class="card">
-          <h2>半点喝水</h2>
-          <p class="hint">整点与半点，数字人会走到屏幕中间、转向面对你，并说出「主人，该喝水了～！」</p>
-          <button type="button" id="demoWater">演示喝水提醒</button>
-          <p class="msg" id="demoWaterMsg"></p>
+          <h2>日历视图</h2>
+          <p class="hint">按日、周、月查看。点日期进入日视图，点时段会填入上方提醒时间。</p>
+          <div class="cal-toolbar">
+            <div class="cal-modes" role="tablist" aria-label="日历维度">
+              <button type="button" class="cal-mode on" data-cal-view="day">日</button>
+              <button type="button" class="cal-mode" data-cal-view="week">周</button>
+              <button type="button" class="cal-mode" data-cal-view="month">月</button>
+            </div>
+            <div class="cal-nav">
+              <button type="button" id="calPrev" class="ghost" aria-label="上一段">‹</button>
+              <strong id="calTitle">-</strong>
+              <button type="button" id="calNext" class="ghost" aria-label="下一段">›</button>
+              <button type="button" id="calToday" class="ghost">今天</button>
+            </div>
+          </div>
+          <div id="calGrid" class="cal-board"></div>
+        </div>
+      </section>
+
+      <section class="page" id="page-recurring">
+        <div class="card">
+          <h2>添加提醒</h2>
+          <p class="hint">到期时数字人会走到屏幕中间说话。内置「半点喝水」是每半小时的例子，可再加每天/每周规则。</p>
+          <form id="recurringForm" class="grid">
+            <label>名称 <input id="recTitle" maxlength="40" placeholder="例如：半点喝水" required /></label>
+            <label>数字人会说 <input id="recText" maxlength="80" placeholder="例如：主人，该喝水了～！" /></label>
+            <label>周期
+              <select id="recEvery">
+                <option value="half_hour">每半小时（整点与半点）</option>
+                <option value="hour">每小时</option>
+                <option value="day">每天</option>
+                <option value="week">每周</option>
+              </select>
+            </label>
+            <label id="recWeekdayWrap" class="hidden">星期
+              <select id="recWeekday">
+                <option value="0">周一</option>
+                <option value="1">周二</option>
+                <option value="2">周三</option>
+                <option value="3">周四</option>
+                <option value="4">周五</option>
+                <option value="5">周六</option>
+                <option value="6">周日</option>
+              </select>
+            </label>
+            <label id="recTimeWrap" class="hidden">时间 <input id="recTime" type="time" value="09:00" /></label>
+            <label id="recMinuteWrap" class="hidden">分钟 <input id="recMinute" type="number" min="0" max="59" value="0" /></label>
+            <div class="span2 row">
+              <button type="button" id="recFillWater" class="ghost">填入半点喝水示例</button>
+              <button type="submit">保存提醒</button>
+            </div>
+          </form>
+          <p class="msg" id="recurringMsg"></p>
+        </div>
+        <div class="card">
+          <h2>已有周期</h2>
+          <ul id="recurringList" class="remind"></ul>
         </div>
       </section>
 

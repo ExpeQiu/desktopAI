@@ -16,6 +16,8 @@ def test_list_avatars_has_digital_human():
     assert "digital-human-walk-2.png" not in names
     assert "digital-human-front.png" not in names
     assert "digital-human-turn.png" not in names
+    assert "digital-human-sit.png" not in names
+    assert "digital-human-flip-1.png" not in names
 
 
 def test_runtime_roundtrip(tmp_path, monkeypatch):
@@ -28,6 +30,21 @@ def test_runtime_roundtrip(tmp_path, monkeypatch):
     assert patched.walk_wanted is True
     again = load()
     assert again.display_name == "管家"
+
+
+def test_pose_action_syncs_walk(tmp_path, monkeypatch):
+    from backend.services import runtime as runtime_mod
+
+    monkeypatch.setattr(runtime_mod, "DATA_PATH", tmp_path / "runtime.json")
+    sitting = patch(RuntimePatch(pose_action="sit"))
+    assert sitting.pose_action == "sit"
+    assert sitting.walk_wanted is False
+    walking = patch(RuntimePatch(walk_wanted=True))
+    assert walking.pose_action == "walk"
+    assert walking.walk_wanted is True
+    idle = patch(RuntimePatch(pose_action="sleep"))
+    assert idle.pose_action == "sleep"
+    assert idle.walk_wanted is False
 
 
 def test_reject_unknown_avatar(tmp_path, monkeypatch):

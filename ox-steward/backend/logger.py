@@ -9,7 +9,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
-from backend.config import ROOT, settings
+from backend.config import DATA_DIR, settings
 
 
 class JsonFormatter(logging.Formatter):
@@ -32,6 +32,10 @@ class JsonFormatter(logging.Formatter):
             "panel",
             "cue_kind",
             "cue_id",
+            "agent_id",
+            "pose_action",
+            "journal_date",
+            "storage",
         ):
             val = getattr(record, key, None)
             if val is not None:
@@ -54,7 +58,7 @@ def get_logger(name: str = "ox-steward") -> logging.Logger:
 
     log_dir = Path(settings.log_dir)
     if not log_dir.is_absolute():
-        log_dir = ROOT / log_dir
+        log_dir = DATA_DIR / log_dir
     log_dir.mkdir(parents=True, exist_ok=True)
     file_handler = logging.FileHandler(log_dir / "ox-steward.log", encoding="utf-8")
     file_handler.setFormatter(JsonFormatter())

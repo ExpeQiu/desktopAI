@@ -18,5 +18,6 @@ async def health():
         "service": "ox-steward",
         "backend": resolve_backend_name(),
         "ai_mock_mode": settings.ai_mock_mode,
+        "openclaw_agent_id": settings.openclaw_agent_id,
         "scenes": scenes,
     }

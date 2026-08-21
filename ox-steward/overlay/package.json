@@ -3,10 +3,69 @@
   "version": "0.1.0",
   "private": true,
   "main": "main.js",
+  "productName": "桌面小牛",
+  "description": "始终置顶的桌面数字人",
+  "author": "expe",
   "scripts": {
-    "start": "electron ."
+    "start": "electron .",
+    "dist": "electron-builder --mac dmg"
   },
   "devDependencies": {
-    "electron": "^33.4.0"
+    "electron": "^33.4.0",
+    "electron-builder": "^25.1.8"
+  },
+  "build": {
+    "appId": "com.expe.ox-steward",
+    "productName": "桌面小牛",
+    "asar": true,
+    "directories": {
+      "output": "dist-mac",
+      "buildResources": "build"
+    },
+    "files": [
+      "main.js",
+      "preload.js",
+      "renderer/**/*",
+      "package.json"
+    ],
+    "extraResources": [
+      {
+        "from": "../pack/dist/ox-backend",
+        "to": "ox-backend"
+      },
+      {
+        "from": "../scenes",
+        "to": "bundle/scenes"
+      },
+      {
+        "from": "../skills",
+        "to": "bundle/skills"
+      },
+      {
+        "from": "renderer",
+        "to": "bundle/overlay/renderer"
+      },
+      {
+        "from": "../.env.example",
+        "to": "bundle/.env.example"
+      }
+    ],
+    "mac": {
+      "category": "public.app-category.utilities",
+      "icon": "build/icon.icns",
+      "target": [
+        {
+          "target": "dmg",
+          "arch": ["arm64"]
+        }
+      ],
+      "identity": null,
+      "hardenedRuntime": false,
+      "gatekeeperAssess": false
+    },
+    "dmg": {
+      "title": "桌面小牛",
+      "artifactName": "OxSteward-${version}-${arch}.dmg"
+    }
   }
 }

@@ -9,10 +9,11 @@ router = APIRouter(prefix="/api/v1")
 class CuePlayIn(BaseModel):
     kind: str = Field(default="water", min_length=1, max_length=32)
     demo: bool = True
+    recurring_id: str = Field(default="", max_length=32)
 
 
 class CueAckIn(BaseModel):
-    id: str = Field(min_length=1, max_length=64)
+    id: str = Field(min_length=1, max_length=80)
 
 
 @router.get("/cues/due")
@@ -24,7 +25,7 @@ async def cues_due():
 @router.post("/cues/play")
 async def cues_play(payload: CuePlayIn):
     try:
-        cue = cues.queue_demo(payload.kind)
+        cue = cues.queue_demo(payload.kind, recurring_id=payload.recurring_id)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc))
     return cue

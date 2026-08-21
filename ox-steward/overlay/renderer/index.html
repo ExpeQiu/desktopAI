@@ -52,7 +52,7 @@
         <div class="panel-tabs">
           <button type="button" class="tab on" data-tab="chat">对话</button>
           <button type="button" class="tab" data-tab="remind">提醒</button>
-          <button type="button" class="tab" data-tab="settings">设置</button>
+          <button type="button" class="tab" data-tab="journal">记事</button>
         </div>
         <div class="tab-body" id="tab-chat">
           <div class="messages" id="messages"></div>
@@ -69,12 +69,27 @@
           </form>
           <ul class="remind-list" id="remindList"></ul>
         </div>
-        <div class="tab-body hidden" id="tab-settings">
-          <p>后端：<code id="backendName">-</code></p>
-          <p>Mock：<code id="mockFlag">-</code></p>
-          <p>场景：<code id="sceneList">-</code></p>
-          <p class="hint">形象、日志、场景合同请打开维护面板。</p>
-          <button type="button" id="openMaintainBtn">打开维护面板</button>
+        <div class="tab-body hidden" id="tab-journal">
+          <div class="journal-head">
+            <strong id="journalTitle">今日记事</strong>
+            <div class="journal-nav">
+              <button type="button" id="journalPrev" title="前一天">‹</button>
+              <button type="button" id="journalToday">今天</button>
+              <button type="button" id="journalNext" title="后一天">›</button>
+            </div>
+          </div>
+          <p class="journal-meta"><span id="journalPath">加载中…</span><span id="journalStatus"></span></p>
+          <div class="journal-tools">
+            <button type="button" data-md="- [ ] ">待办</button>
+            <button type="button" data-block="## 今日重点&#10;- [ ] ">重点</button>
+            <button type="button" data-block="## 时间安排&#10;- [ ] ">安排</button>
+            <button type="button" data-block="## 复盘&#10;- 完成了什么&#10;- 遇到了什么&#10;- 下一步是什么">复盘</button>
+          </div>
+          <textarea id="journalEditor" spellcheck="false" placeholder="写今天的事项，会保存到 Obsidian 日记。"></textarea>
+          <form id="journalAppendForm" class="journal-append">
+            <input id="journalAppend" autocomplete="off" placeholder="快速记一条…" />
+            <button type="submit">写入</button>
+          </form>
           <button type="button" id="quitBtn" class="danger">退出助手</button>
         </div>
       </div>
@@ -82,8 +97,14 @@
     <div class="menu hit hidden" id="menu">
       <button type="button" data-action="chat">打开对话</button>
       <button type="button" data-action="remind">日历提醒</button>
+      <button type="button" data-action="journal">今日记事</button>
       <button type="button" data-action="maintain">维护面板</button>
-      <button type="button" data-action="pause">开始走动</button>
+      <button type="button" data-action="pose" data-pose="idle">站立</button>
+      <button type="button" data-action="pose" data-pose="walk">行走</button>
+      <button type="button" data-action="pose" data-pose="sit">坐下</button>
+      <button type="button" data-action="pose" data-pose="handstand">倒立</button>
+      <button type="button" data-action="pose" data-pose="flip">翻跟头</button>
+      <button type="button" data-action="pose" data-pose="sleep">睡觉</button>
       <button type="button" data-action="quit">退出</button>
     </div>
   </div>

@@ -29,6 +29,7 @@ def test_window_only_on_hour_or_half():
 
 def test_peek_due_water_once(tmp_path, monkeypatch):
     monkeypatch.setattr(cues, "STATE_PATH", tmp_path / "cues_state.json")
+    monkeypatch.setattr(cues.recurring, "DATA_PATH", tmp_path / "recurring.json")
     now = _at(16, 30, 8)
     first = peek_due(now=now, enabled=True)
     assert first is not None
@@ -42,11 +43,13 @@ def test_peek_due_water_once(tmp_path, monkeypatch):
 
 def test_peek_due_disabled(tmp_path, monkeypatch):
     monkeypatch.setattr(cues, "STATE_PATH", tmp_path / "cues_state.json")
+    monkeypatch.setattr(cues.recurring, "DATA_PATH", tmp_path / "recurring.json")
     assert peek_due(now=_at(16, 30), enabled=False) is None
 
 
 def test_demo_queue_and_ack(tmp_path, monkeypatch):
     monkeypatch.setattr(cues, "STATE_PATH", tmp_path / "cues_state.json")
+    monkeypatch.setattr(cues.recurring, "DATA_PATH", tmp_path / "recurring.json")
     queued = cues.queue_demo("water")
     assert queued["demo"] is True
     assert queued["text"] == WATER_TEXT

@@ -4,7 +4,7 @@
 
 | 方法 | 路径 | 说明 |
 |------|------|------|
-| GET | `/health` | 存活；返回 backend / mock 状态 |
+| GET | `/health` | 存活；返回 backend / mock / openclaw_agent_id |
 | GET | `/api/v1/scenes` | 场景合同列表 |
 | GET | `/api/v1/scenes/{id}` | 合同详情 |
 | POST | `/api/v1/chat` | 主控一轮对话 |
@@ -15,14 +15,21 @@
 | POST | `/api/v1/cues/play` | 排队演示动效（如喝水提醒） |
 | GET | `/api/v1/cues/due` | 到期动效（半点喝水 / 演示） |
 | POST | `/api/v1/cues/ack` | 确认已播放，避免重复 |
+| GET | `/api/v1/recurring` | 周期性提醒列表（含内置半点喝水） |
+| POST | `/api/v1/recurring` | 新增周期性提醒 |
+| PATCH | `/api/v1/recurring/{id}` | 更新/开关周期提醒 |
+| DELETE | `/api/v1/recurring/{id}` | 删除（内置喝水不可删） |
 | GET | `/api/v1/tools` | 内置工具列表 |
 | POST | `/api/v1/tools/{name}` | 执行工具 |
 | GET | `/api/v1/head` | 头顶悬浮窗当前内容（最近提醒/固定/行情） |
 | POST | `/api/v1/head/complete` | 完成当前头顶记录，不再显示 |
+| GET | `/api/v1/journal` | 读今日/指定日 Obsidian 记事（`?date=YYYY-MM-DD`） |
+| PUT | `/api/v1/journal` | 覆盖写入当日 Markdown |
+| POST | `/api/v1/journal/append` | 追加一条（自动加时间） |
 | GET | `/overlay/maintain.html` | 数字人维护面板 |
-| GET | `/api/v1/maintain/status` | 健康、场景、Skill、工具、形象、runtime |
+| GET | `/api/v1/maintain/status` | 健康、场景、Skill、工具、形象、runtime、openclaw_agent_id |
 | GET | `/api/v1/maintain/runtime` | 形象与行为偏好 |
-| PATCH | `/api/v1/maintain/runtime` | 保存偏好（不改 `.env` 密钥） |
+| PATCH | `/api/v1/maintain/runtime` | 保存偏好（含 `pose_action`：idle/walk/sit/handstand/flip/sleep） |
 | GET | `/api/v1/maintain/logs` | 最近结构化日志 |
 | GET | `/api/v1/maintain/skills` | Skill 列表 |
 

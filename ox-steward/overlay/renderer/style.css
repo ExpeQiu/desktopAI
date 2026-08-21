@@ -330,10 +330,74 @@ html, body {
   100% { transform: perspective(560px) rotateY(0deg) scale(1); }
 }
 
+.avatar-wrap.act-sit .ox-bob,
+.avatar-wrap.act-sleep .ox-bob {
+  animation: idle 2.8s ease-in-out infinite;
+}
+
+.avatar-wrap.act-handstand .ox-bob {
+  animation: handstand-wobble 1.6s ease-in-out infinite;
+  transform-origin: 50% 92%;
+}
+
+.avatar-wrap.act-flip .ox-bob {
+  animation: none;
+}
+
+.avatar-wrap.act-sleep {
+  width: 210px;
+  height: 120px;
+}
+
+.avatar-wrap.act-sleep .ox-img {
+  width: 210px;
+  height: 114px;
+}
+
+.avatar-wrap.act-sit {
+  width: 150px;
+  height: 200px;
+}
+
+.avatar-wrap.act-sit .ox-img {
+  width: 150px;
+  height: 194px;
+}
+
+.avatar-wrap:not(.posed).act-handstand .ox-img {
+  transform: rotate(180deg);
+  transform-origin: 50% 50%;
+}
+
+.avatar-wrap:not(.posed).act-sleep .ox-img {
+  transform: rotate(90deg);
+}
+
+.avatar-wrap:not(.posed).act-flip .ox-bob {
+  animation: somersault 0.85s linear infinite;
+}
+
+.avatar-wrap.posed.act-handstand .ox-img,
+.avatar-wrap.posed.act-sit .ox-img,
+.avatar-wrap.posed.act-sleep .ox-img,
+.avatar-wrap.posed.act-flip .ox-img {
+  transform: none;
+}
+
+@keyframes handstand-wobble {
+  0%, 100% { transform: rotate(-2deg); }
+  50% { transform: rotate(2.4deg); }
+}
+
+@keyframes somersault {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
 .panel {
   position: relative;
   width: 320px;
-  max-height: 420px;
+  max-height: 520px;
   background: var(--green-deep);
   color: var(--text);
   border-radius: 12px;
@@ -426,18 +490,100 @@ html, body {
 
 .hint { opacity: 0.75; font-size: 12px; }
 .danger { font-size: 13px; margin-top: 8px; color: #ffb4b4; }
-#openMaintainBtn {
-  display: block;
-  width: 100%;
-  margin-top: 10px;
+
+#tab-journal {
+  display: flex;
+  flex-direction: column;
+  min-height: 360px;
+  user-select: text;
+}
+
+.journal-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+
+.journal-nav {
+  display: flex;
+  gap: 4px;
+}
+
+.journal-nav button {
+  border: 0;
+  border-radius: 6px;
+  background: rgba(255,255,255,0.12);
+  color: var(--text);
+  padding: 2px 8px;
+  cursor: pointer;
+  font-size: 12px;
+}
+
+.journal-meta {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 6px 0 8px;
+  font-size: 11px;
+  opacity: 0.8;
+}
+
+.journal-tools {
+  display: flex;
+  gap: 4px;
+  margin-bottom: 8px;
+}
+
+.journal-tools button {
+  flex: 1;
+  border: 0;
+  border-radius: 6px;
+  background: rgba(255,255,255,0.12);
+  color: var(--text);
+  padding: 4px 0;
+  cursor: pointer;
+  font-size: 11px;
+}
+
+#journalEditor {
+  flex: 1;
+  min-height: 180px;
+  border: 0;
+  border-radius: 8px;
+  padding: 10px;
+  background: rgba(255,255,255,0.1);
+  color: var(--text);
+  font: 13px/1.5 "Menlo", "PingFang SC", monospace;
+  resize: none;
+  outline: none;
+  user-select: text;
+}
+
+.journal-append {
+  display: flex;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.journal-append input {
+  flex: 1;
+  border: 0;
+  border-radius: 8px;
+  padding: 8px;
+  background: rgba(255,255,255,0.12);
+  color: var(--text);
+  user-select: text;
+}
+
+.journal-append button {
   border: 0;
   border-radius: 8px;
   background: #2fce7a;
   color: #07321c;
   font-weight: 700;
-  padding: 8px;
+  padding: 0 10px;
   cursor: pointer;
-  font-size: 13px;
 }
 
 .menu {
@@ -460,6 +606,7 @@ html, body {
   cursor: pointer;
 }
 
+.menu button.on { background: rgba(47, 206, 122, 0.22); color: #2fce7a; }
 .menu button:hover { background: rgba(47, 206, 122, 0.2); }
 
 .hidden { display: none !important; }
