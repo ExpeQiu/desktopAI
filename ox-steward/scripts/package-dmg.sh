@@ -5,6 +5,10 @@ mkdir -p "$ROOT/logs" "$ROOT/dist"
 LOG="$ROOT/logs/package-dmg.log"
 exec > >(tee -a "$LOG") 2>&1
 echo "[pack] start $(date '+%Y-%m-%dT%H:%M:%S')"
+# 避免旧 DMG 仍挂载、旧 .app 占着文件导致用户打开到昨天的包
+hdiutil detach "/Volumes/桌面小牛" -force >/dev/null 2>&1 || true
+pkill -f "桌面小牛.app/Contents/MacOS" >/dev/null 2>&1 || true
+sleep 0.4
 
 PY=""
 for candidate in python3.11 python3.12 python3.13; do
@@ -127,7 +131,7 @@ codesign --force --deep --sign - "$DMG_ROOT/$(basename "$APP")" || true
 xattr -cr "$DMG_ROOT/$(basename "$APP")" || true
 
 OUT_APP="$ROOT/dist/$(basename "$APP")"
-OUT_DMG="$ROOT/dist/OxSteward-0.1.0-arm64.dmg"
+OUT_DMG="$ROOT/dist/OxSteward-0.1.1-arm64.dmg"
 rm -rf "$OUT_APP" "$OUT_DMG"
 cp -R "$APP" "$ROOT/dist/"
 hdiutil create -volname "桌面小牛" -srcfolder "$DMG_ROOT" -ov -format UDZO "$OUT_DMG"

@@ -1,5 +1,5 @@
-const { app, BrowserWindow, ipcMain, screen, dialog } = require("electron");
-const { spawn } = require("child_process");
+const { app, BrowserWindow, ipcMain, screen, dialog, session } = require("electron");
+const { execSync, spawn } = require("child_process");
 const fs = require("fs");
 const http = require("http");
 const path = require("path");
@@ -7,10 +7,12 @@ const path = require("path");
 let win;
 let maintainWin;
 let alwaysOnTop = true;
+let panelOpen = false;
+let imeComposing = false;
 let backendProc = null;
 let backendOwned = false;
 const PET = { w: 300, h: 380 };
-const OPEN = { w: 640, h: 560 };
+const OPEN = { w: 640, h: 640 };
 
 function overlayPort() {
   return process.env.PORT || "8765";
@@ -105,12 +107,27 @@ function startBackend() {
   logOverlay(`spawn backend ${bin}`);
 }
 
+function freePort(port) {
+  try {
+        const out = execSync(`/usr/sbin/lsof -tiTCP:${port} -sTCP:LISTEN`, { encoding: "utf8" }).trim();
+    if (!out) return;
+    for (const pid of out.split(/\s+/)) {
+      if (!pid || pid === String(process.pid)) continue;
+      try {
+        process.kill(Number(pid), "SIGKILL");
+      } catch (_) {
+        /* ignore */
+      }
+    }
+  } catch (_) {
+    /* nothing listening */
+  }
+}
+
 async function ensureBackend() {
   if (!app.isPackaged) return;
-  if (await pingHealth()) {
-    logOverlay("reuse existing backend");
-    return;
-  }
+  freePort(overlayPort());
+  await new Promise((resolve) => setTimeout(resolve, 300));
   startBackend();
   const ok = await waitHealth();
   if (!ok) {
@@ -122,6 +139,23 @@ function stopBackend() {
   if (!backendOwned || !backendProc || backendProc.killed) return;
   backendProc.kill("SIGTERM");
   backendOwned = false;
+}
+
+function pinLevel() {
+  // screen-saver 高于 macOS 输入法候选框；打字时降到 floating，组字时先关掉置顶
+  if (imeComposing) return null;
+  return panelOpen ? "floating" : "screen-saver";
+}
+
+function pin() {
+  if (!win || win.isDestroyed()) return;
+  const level = pinLevel();
+  if (!alwaysOnTop || !level) {
+    win.setAlwaysOnTop(false);
+    return;
+  }
+  win.setAlwaysOnTop(true, level, 1);
+  win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
 }
 
 function createWindow() {
@@ -154,25 +188,22 @@ function createWindow() {
       nodeIntegration: false,
     },
   });
-  win.setAlwaysOnTop(true, "screen-saver", 1);
-  win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
+  pin();
   win.setIgnoreMouseEvents(true, { forward: true });
-  const pin = () => {
-    if (!win || win.isDestroyed()) return;
-    if (alwaysOnTop) {
-      win.setAlwaysOnTop(true, "screen-saver", 1);
-      win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
-    } else {
-      win.setAlwaysOnTop(false);
-    }
-  };
   win.on("blur", pin);
   win.on("hide", () => {
     win.showInactive();
     pin();
   });
   setInterval(pin, 4000);
-  win.loadURL(overlayUrl(""));
+  if (app.isPackaged) {
+    const html = path.join(__dirname, "renderer", "index.html");
+    logOverlay(`load overlay file ${html}`);
+    win.loadFile(html, { query: { port: overlayPort() } });
+  } else {
+    logOverlay(`load overlay url ${overlayUrl("")}`);
+    win.loadURL(overlayUrl(""));
+  }
 }
 
 function createMaintainWindow() {
@@ -214,9 +245,9 @@ function createMaintainWindow() {
     logOverlay(`maintain did-fail-load ${code} ${desc} ${url}`);
   });
   const html = path.join(__dirname, "renderer", "maintain.html");
-  maintainWin.loadFile(html, { query: { port: overlayPort() } }).catch((err) => {
-    logOverlay(`maintain loadFile failed ${err}`);
-    maintainWin.loadURL(overlayUrl("maintain.html"));
+  maintainWin.loadURL(overlayUrl("maintain.html")).catch((err) => {
+    logOverlay(`maintain loadURL failed ${err}`);
+    maintainWin.loadFile(html, { query: { port: overlayPort() } });
   });
   maintainWin.on("closed", () => {
     maintainWin = null;
@@ -232,6 +263,7 @@ if (app.isPackaged) {
 
 app.whenReady().then(async () => {
   try {
+    await session.defaultSession.clearCache();
     await ensureBackend();
   } catch (err) {
     logOverlay(`ensureBackend failed ${err}`);
@@ -257,8 +289,14 @@ ipcMain.on("resize", (_event, open) => {
 
 ipcMain.on("set-focusable", (_event, focusable) => {
   if (!win) return;
-  win.setFocusable(Boolean(focusable));
-  if (focusable) win.focus();
+  const open = Boolean(focusable);
+  const levelChanged = panelOpen !== open;
+  panelOpen = open;
+  if (!open) imeComposing = false;
+  win.setFocusable(open);
+  pin();
+  if (open) win.focus();
+  if (levelChanged) logOverlay(`pin level=${pinLevel() || "off"} panelOpen=${panelOpen}`);
 });
 
 ipcMain.on("set-ignore-mouse-events", (event, ignore) => {
@@ -270,16 +308,24 @@ ipcMain.on("set-ignore-mouse-events", (event, ignore) => {
 
 ipcMain.on("set-always-on-top", (_event, enabled) => {
   alwaysOnTop = Boolean(enabled);
-  if (!win || win.isDestroyed()) return;
-  if (alwaysOnTop) {
-    win.setAlwaysOnTop(true, "screen-saver", 1);
-    win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
-  } else {
-    win.setAlwaysOnTop(false);
-  }
+  pin();
+});
+
+ipcMain.on("set-ime-composing", (_event, on) => {
+  const next = Boolean(on);
+  if (imeComposing === next) return;
+  imeComposing = next;
+  pin();
+  logOverlay(`ime composing=${imeComposing} pin=${pinLevel() || "off"}`);
 });
 
 ipcMain.on("open-maintain", () => createMaintainWindow());
+
+ipcMain.on("runtime-sync", (_event, payload) => {
+  const pose = payload && payload.pose_action;
+  logOverlay(`runtime-sync pose=${pose || "-"}`);
+  if (win && !win.isDestroyed()) win.webContents.send("runtime-sync", payload);
+});
 
 ipcMain.on("quit", () => app.quit());
 

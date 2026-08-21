@@ -120,7 +120,7 @@ h2 { font-size: 15px; margin: 0 0 10px; }
   border-radius: 12px;
   padding: 12px;
 }
-.stat b { display: block; font-size: 18px; margin-top: 6px; }
+.stat b { display: block; font-size: 18px; margin-top: 6px; overflow-wrap: anywhere; }
 .stat span { font-size: 12px; color: var(--muted); }
 
 .card {
@@ -192,16 +192,26 @@ th, td { text-align: left; padding: 8px 6px; border-bottom: 1px solid var(--line
 .avatar-opt img { width: 56px; height: 110px; object-fit: contain; display: block; }
 .avatar-opt span { display: block; font-size: 11px; text-align: center; margin-top: 4px; }
 
-.poses { display: flex; gap: 8px; flex-wrap: wrap; }
+.poses { display: flex; gap: 10px; flex-wrap: wrap; }
 .pose-opt {
+  width: 88px;
   border: 2px solid transparent;
   background: rgba(0,0,0,0.22);
   color: var(--text);
-  border-radius: 999px;
-  padding: 6px 12px;
+  border-radius: 12px;
+  padding: 6px;
   font-weight: 600;
-  font-size: 13px;
+  font-size: 12px;
+  cursor: pointer;
 }
+.pose-opt img {
+  width: 72px;
+  height: 96px;
+  object-fit: contain;
+  display: block;
+  margin: 0 auto 4px;
+}
+.pose-opt span { display: block; text-align: center; }
 .pose-opt.on { border-color: var(--accent); background: rgba(47, 206, 122, 0.2); color: var(--accent); }
 
 .quote-preview { margin: 10px 0; }
@@ -367,5 +377,50 @@ th, td { text-align: left; padding: 8px 6px; border-bottom: 1px solid var(--line
   white-space: pre-wrap;
   word-break: break-all;
 }
+
+.journal-card { min-height: 520px; }
+.journal-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+.journal-nav { display: flex; gap: 6px; }
+.journal-meta {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 0 0 8px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.journal-meta .ok { color: var(--accent); }
+.journal-meta .err { color: var(--danger); }
+.journal-tools {
+  display: flex;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+.journal-tools button {
+  flex: 1;
+  background: rgba(255,255,255,0.08);
+  color: var(--text);
+  font-weight: 600;
+  font-size: 12px;
+}
+#journalEditor {
+  width: 100%;
+  min-height: 280px;
+  box-sizing: border-box;
+  font: 13px/1.5 "Menlo", "PingFang SC", monospace;
+  resize: vertical;
+}
+.journal-append {
+  display: flex;
+  gap: 8px;
+  margin-top: 8px;
+}
+.journal-append input { flex: 1; }
 
 .hidden { display: none !important; }

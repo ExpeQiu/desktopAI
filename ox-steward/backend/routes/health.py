@@ -16,6 +16,7 @@ async def health():
     return {
         "ok": True,
         "service": "ox-steward",
+        "app_version": "0.1.1",
         "backend": resolve_backend_name(),
         "ai_mock_mode": settings.ai_mock_mode,
         "openclaw_agent_id": settings.openclaw_agent_id,

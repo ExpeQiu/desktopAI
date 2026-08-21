@@ -30,8 +30,12 @@ fi
 stop_pid .run/overlay.pid
 stop_pid .run/backend.pid
 pkill -f "ox-steward/overlay/node_modules/electron/dist/Electron.app" 2>/dev/null || true
+if [[ "$(uname -s)" == "Darwin" ]]; then
+  osascript -e 'quit app "桌面小牛"' >/dev/null 2>&1 || true
+  pkill -f "桌面小牛.app/Contents/MacOS" >/dev/null 2>&1 || true
+fi
 
-# 清 8765，防止僵尸 uvicorn
+# 清 8765，防止僵尸 uvicorn / 旧版 ox-backend
 if lsof -ti tcp:8765 >/dev/null 2>&1; then
   lsof -ti tcp:8765 | xargs kill -9 2>/dev/null || true
   echo "[ox-steward] 已释放端口 8765"

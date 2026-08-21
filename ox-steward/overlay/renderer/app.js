@@ -1,4 +1,15 @@
-const API = "";
+function apiBase() {
+  try {
+    const port = new URLSearchParams(window.location.search).get("port");
+    if (port) return `http://127.0.0.1:${port}`;
+  } catch (_) {
+    /* ignore */
+  }
+  if (window.location.protocol === "file:") return "http://127.0.0.1:8765";
+  return "";
+}
+
+const API = apiBase();
 const pet = document.getElementById("pet");
 const oxWrap = document.getElementById("oxWrap");
 const chatPanel = document.getElementById("chatPanel");
@@ -200,6 +211,13 @@ function interacting() {
 function setIgnore(ignore) {
   if (desktop) desktop.setIgnoreMouse(ignore);
 }
+
+function setImeComposing(on) {
+  if (desktop && desktop.setImeComposing) desktop.setImeComposing(on);
+}
+
+document.addEventListener("compositionstart", () => setImeComposing(true));
+document.addEventListener("compositionend", () => setImeComposing(false));
 
 function applyPos() {
   if (desktop) desktop.move(winX, winY);
@@ -525,11 +543,7 @@ document.addEventListener("click", (event) => {
 menu.addEventListener("click", (event) => {
   const action = event.target.dataset.action;
   menu.classList.add("hidden");
-  if (action === "chat") openPanel("chat");
-  if (action === "remind") openPanel("remind");
-  if (action === "journal") openPanel("journal");
   if (action === "maintain") openMaintain();
-  if (action === "pose") persistPose(event.target.dataset.pose);
   if (action === "quit") quitApp();
 });
 
@@ -717,36 +731,15 @@ async function loadReminders() {
   const resp = await fetch(`${API}/api/v1/reminders`);
   const items = await resp.json();
   const ul = document.getElementById("remindList");
+  const empty = document.getElementById("remindEmpty");
   ul.innerHTML = "";
   items.forEach((item) => {
     const li = document.createElement("li");
     li.innerHTML = `<span>${item.due_at.replace("T", " ").slice(0, 16)} ${item.title}</span>`;
-    const btn = document.createElement("button");
-    btn.textContent = "删";
-    btn.addEventListener("click", async () => {
-      await fetch(`${API}/api/v1/reminders/${item.id}`, { method: "DELETE" });
-      loadReminders();
-      refreshHead().catch(() => {});
-    });
-    li.appendChild(btn);
     ul.appendChild(li);
   });
+  if (empty) empty.classList.toggle("hidden", items.length > 0);
 }
-
-document.getElementById("remindForm").addEventListener("submit", async (event) => {
-  event.preventDefault();
-  await fetch(`${API}/api/v1/reminders`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({
-      title: document.getElementById("remindTitle").value,
-      due_at: document.getElementById("remindDue").value,
-    }),
-  });
-  document.getElementById("remindTitle").value = "";
-  loadReminders();
-  refreshHead().catch(() => {});
-});
 
 let journalDate = "";
 let journalSaved = "";
@@ -910,15 +903,18 @@ function ensureIntervalOption(sec) {
 function applyRuntime(rt) {
   if (!rt) return;
   if (typeof rt.walk_speed === "number") speed = rt.walk_speed;
+  const nextPose = rt.pose_action || (typeof rt.walk_wanted === "boolean" ? (rt.walk_wanted ? "walk" : poseAction) : poseAction);
+  const poseChanged = nextPose !== poseAction;
   if (rt.pose_action) poseAction = rt.pose_action;
   else if (typeof rt.walk_wanted === "boolean") poseAction = rt.walk_wanted ? "walk" : "idle";
   walkWanted = poseAction === "walk";
   if (typeof rt.avatar_scale === "number") {
     document.documentElement.style.setProperty("--avatar-scale", String(rt.avatar_scale));
   }
-  if (rt.avatar_file) {
+  const avatarChanged = Boolean(rt.avatar_file) && rt.avatar_file !== avatarFile;
+  if (avatarChanged) {
     loadPoseSet(rt.avatar_file).catch(() => applyActionPose());
-  } else {
+  } else if (poseChanged) {
     applyActionPose();
   }
   if (rt.display_name) {
@@ -943,7 +939,8 @@ async function loadRuntime() {
   applyRuntime(await resp.json());
 }
 
-document.getElementById("quitBtn").addEventListener("click", quitApp);
+const quitBtn = document.getElementById("quitBtn");
+if (quitBtn) quitBtn.addEventListener("click", quitApp);
 
 if ("BroadcastChannel" in window) {
   const channel = new BroadcastChannel("ox-steward-runtime");
@@ -952,6 +949,14 @@ if ("BroadcastChannel" in window) {
     if (event.data && event.data.type === "cue") playCue(event.data.payload);
   });
 }
+
+if (desktop && desktop.onRuntime) {
+  desktop.onRuntime((payload) => applyRuntime(payload));
+}
+
+setInterval(() => {
+  loadRuntime().catch(() => {});
+}, 2000);
 
 speech.addEventListener("click", (event) => {
   event.stopPropagation();

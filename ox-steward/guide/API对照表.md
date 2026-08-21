@@ -27,7 +27,7 @@
 | PUT | `/api/v1/journal` | 覆盖写入当日 Markdown |
 | POST | `/api/v1/journal/append` | 追加一条（自动加时间） |
 | GET | `/overlay/maintain.html` | 数字人维护面板 |
-| GET | `/api/v1/maintain/status` | 健康、场景、Skill、工具、形象、runtime、openclaw_agent_id |
+| GET | `/api/v1/maintain/status` | 健康、场景、Skill、工具、形象、runtime、data_dir、openclaw_agent_id |
 | GET | `/api/v1/maintain/runtime` | 形象与行为偏好 |
 | PATCH | `/api/v1/maintain/runtime` | 保存偏好（含 `pose_action`：idle/walk/sit/handstand/flip/sleep） |
 | GET | `/api/v1/maintain/logs` | 最近结构化日志 |

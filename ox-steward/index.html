@@ -62,12 +62,8 @@
           </form>
         </div>
         <div class="tab-body hidden" id="tab-remind">
-          <form id="remindForm" class="remind-form">
-            <input id="remindTitle" placeholder="提醒内容" required />
-            <input id="remindDue" type="datetime-local" required />
-            <button type="submit">添加</button>
-          </form>
           <ul class="remind-list" id="remindList"></ul>
+          <p class="hint" id="remindEmpty">暂无提醒</p>
         </div>
         <div class="tab-body hidden" id="tab-journal">
           <div class="journal-head">
@@ -90,21 +86,11 @@
             <input id="journalAppend" autocomplete="off" placeholder="快速记一条…" />
             <button type="submit">写入</button>
           </form>
-          <button type="button" id="quitBtn" class="danger">退出助手</button>
         </div>
       </div>
     </div>
     <div class="menu hit hidden" id="menu">
-      <button type="button" data-action="chat">打开对话</button>
-      <button type="button" data-action="remind">日历提醒</button>
-      <button type="button" data-action="journal">今日记事</button>
       <button type="button" data-action="maintain">维护面板</button>
-      <button type="button" data-action="pose" data-pose="idle">站立</button>
-      <button type="button" data-action="pose" data-pose="walk">行走</button>
-      <button type="button" data-action="pose" data-pose="sit">坐下</button>
-      <button type="button" data-action="pose" data-pose="handstand">倒立</button>
-      <button type="button" data-action="pose" data-pose="flip">翻跟头</button>
-      <button type="button" data-action="pose" data-pose="sleep">睡觉</button>
       <button type="button" data-action="quit">退出</button>
     </div>
   </div>

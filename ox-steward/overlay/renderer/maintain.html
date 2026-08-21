@@ -60,7 +60,7 @@
             <label class="check"><input id="alwaysOnTop" type="checkbox" /> 始终置顶</label>
             <label class="check"><input id="waterRemind" type="checkbox" /> 半点喝水提醒</label>
             <div class="span2">
-              <p class="hint">姿态动作（保存后同步到桌面）</p>
+              <p class="hint">姿态动作（点选即同步到桌面）</p>
               <div class="poses" id="poseList"></div>
             </div>
             <div class="span2">
@@ -136,15 +136,6 @@
 
       <section class="page" id="page-remind">
         <div class="card">
-          <h2>半点喝水</h2>
-          <p class="hint">整点与半点，数字人会走到屏幕中间、转向面对你，并说出「主人，该喝水了～！」</p>
-          <div class="row">
-            <button type="button" id="demoWater">演示喝水提醒</button>
-            <button type="button" id="openRecurring" class="ghost">去提醒页</button>
-          </div>
-          <p class="msg" id="demoWaterMsg"></p>
-        </div>
-        <div class="card">
           <h2>日程条目</h2>
           <form id="remindForm" class="row">
             <input id="remindTitle" placeholder="提醒内容" required />
@@ -174,6 +165,14 @@
       </section>
 
       <section class="page" id="page-recurring">
+        <div class="card">
+          <h2>半点喝水</h2>
+          <p class="hint">整点与半点，数字人会走到屏幕中间、转向面对你，并说出「主人，该喝水了～！」</p>
+          <div class="row">
+            <button type="button" id="demoWater">演示喝水提醒</button>
+          </div>
+          <p class="msg" id="demoWaterMsg"></p>
+        </div>
         <div class="card">
           <h2>添加提醒</h2>
           <p class="hint">到期时数字人会走到屏幕中间说话。内置「半点喝水」是每半小时的例子，可再加每天/每周规则。</p>
@@ -209,8 +208,35 @@
           <p class="msg" id="recurringMsg"></p>
         </div>
         <div class="card">
-          <h2>已有周期</h2>
+          <h2>已有提醒</h2>
           <ul id="recurringList" class="remind"></ul>
+        </div>
+      </section>
+
+      <section class="page" id="page-journal">
+        <div class="card journal-card">
+          <h2>今日记事</h2>
+          <p class="hint">读写本机 Obsidian 日记，与桌面数字人右侧「记事」同一份文件。</p>
+          <div class="journal-head">
+            <strong id="journalTitle">今日记事</strong>
+            <div class="journal-nav">
+              <button type="button" id="journalPrev" class="ghost" title="前一天">‹</button>
+              <button type="button" id="journalToday" class="ghost">今天</button>
+              <button type="button" id="journalNext" class="ghost" title="后一天">›</button>
+            </div>
+          </div>
+          <p class="journal-meta"><span id="journalPath">加载中…</span><span id="journalStatus"></span></p>
+          <div class="journal-tools">
+            <button type="button" data-md="- [ ] ">待办</button>
+            <button type="button" data-block="## 今日重点&#10;- [ ] ">重点</button>
+            <button type="button" data-block="## 时间安排&#10;- [ ] ">安排</button>
+            <button type="button" data-block="## 复盘&#10;- 完成了什么&#10;- 遇到了什么&#10;- 下一步是什么">复盘</button>
+          </div>
+          <textarea id="journalEditor" spellcheck="false" placeholder="写今天的事项，会保存到 Obsidian 日记。"></textarea>
+          <form id="journalAppendForm" class="journal-append">
+            <input id="journalAppend" autocomplete="off" placeholder="快速记一条…" />
+            <button type="submit">写入</button>
+          </form>
         </div>
       </section>
 

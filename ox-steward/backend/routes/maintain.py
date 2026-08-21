@@ -1,7 +1,7 @@
 from fastapi import APIRouter, HTTPException, Query
 
 from backend.adapters.factory import get_backend, resolve_backend_name
-from backend.config import settings
+from backend.config import DATA_DIR, settings
 from backend.logger import get_logger
 from backend.plugins import reminders, recurring
 from backend.schemas.models import RuntimePatch
@@ -25,6 +25,7 @@ async def maintain_status():
     payload = {
         "ok": True,
         "service": "ox-steward",
+        "data_dir": str(DATA_DIR),
         "backend": backend_name,
         "backend_configured": settings.steward_backend,
         "openclaw_agent_id": settings.openclaw_agent_id,

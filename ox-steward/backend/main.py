@@ -2,13 +2,13 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 
-from backend.config import ROOT, settings
+from backend.config import DATA_DIR, ROOT, settings
 from backend.logger import get_logger
 from backend.routes import chat, cues, head, health, journal, maintain, quotes, recurring, reminders, scenes, tools
 
 log = get_logger("ox-steward")
 
-app = FastAPI(title="ox-steward", version="0.1.0")
+app = FastAPI(title="ox-steward", version="0.1.1")
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["*", "null", "http://127.0.0.1:8765"],
@@ -33,9 +33,17 @@ if overlay_dir.exists():
     app.mount("/overlay", StaticFiles(directory=str(overlay_dir), html=True), name="overlay")
 
 
+@app.middleware("http")
+async def no_cache_overlay(request, call_next):
+    resp = await call_next(request)
+    if request.url.path.startswith("/overlay"):
+        resp.headers["Cache-Control"] = "no-store"
+    return resp
+
+
 @app.on_event("startup")
 async def on_startup():
     log.info(
         "startup",
-        extra={"backend": settings.steward_backend, "run_id": "boot"},
+        extra={"backend": settings.steward_backend, "run_id": "boot", "data_dir": str(DATA_DIR)},
     )

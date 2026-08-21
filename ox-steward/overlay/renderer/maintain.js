@@ -6,6 +6,7 @@ function apiBase() {
 }
 
 const API = apiBase();
+const desktop = window.oxDesktop;
 const channel = "BroadcastChannel" in window ? new BroadcastChannel("ox-steward-runtime") : null;
 
 let status = null;
@@ -29,6 +30,10 @@ function $(id) {
 }
 
 function showPage(name) {
+  const current = document.querySelector(".nav.on");
+  if (current && current.dataset.page === "journal" && name !== "journal") {
+    flushJournal(true);
+  }
   document.querySelectorAll(".nav").forEach((btn) => {
     btn.classList.toggle("on", btn.dataset.page === name);
   });
@@ -37,6 +42,7 @@ function showPage(name) {
   });
   if (name === "remind") loadReminders();
   if (name === "recurring") loadRecurring();
+  if (name === "journal") loadJournal();
   if (name === "logs") loadLogs();
   if (name === "quote") loadQuote();
 }
@@ -67,7 +73,26 @@ function paintOverview() {
     ["头顶", rt.head_mode === "pin" ? "固定" : (rt.head_mode === "quote" ? "行情" : "最近")],
     ["置顶", rt.always_on_top ? "开" : "关"],
     ["行情源", status.quote_source],
+    ["数据目录", status.data_dir || "-"],
   ].map(([k, v]) => `<div class="stat"><span>${k}</span><b>${v}</b></div>`).join("");
+}
+
+function poseThumb(id, avatar) {
+  const base = String(avatar || "digital-human.png").replace(/\.[^.]+$/, "");
+  const file = {
+    idle: `${base}-front.png`,
+    walk: `${base}-walk-1.png`,
+    sit: `${base}-sit.png`,
+    handstand: `${base}-handstand.png`,
+    flip: `${base}-flip-1.png`,
+    sleep: `${base}-sleep.png`,
+  }[id] || avatar;
+  return `./assets/${file}`;
+}
+
+function pushRuntime(data) {
+  if (channel) channel.postMessage({ type: "runtime", payload: data });
+  if (desktop && desktop.syncRuntime) desktop.syncRuntime(data);
 }
 
 function paintAvatarForm() {
@@ -79,9 +104,18 @@ function paintAvatarForm() {
   $("alwaysOnTop").checked = Boolean(rt.always_on_top);
   $("waterRemind").checked = rt.water_remind !== false;
   selectedPose = rt.pose_action || (rt.walk_wanted ? "walk" : "idle");
+  const avatar = rt.avatar_file || selectedAvatar || "digital-human.png";
   $("poseList").innerHTML = POSE_OPTIONS.map(([id, label]) => (
-    `<button type="button" class="pose-opt ${id === selectedPose ? "on" : ""}" data-pose="${id}">${label}</button>`
+    `<button type="button" class="pose-opt ${id === selectedPose ? "on" : ""}" data-pose="${id}">
+      <img src="${poseThumb(id, avatar)}" alt="${label}" />
+      <span>${label}</span>
+    </button>`
   )).join("");
+  $("poseList").querySelectorAll("img").forEach((img) => {
+    img.addEventListener("error", () => {
+      img.style.display = "none";
+    });
+  });
   paintHeadForm();
   $("sideName").textContent = rt.display_name || "数字人";
   selectedAvatar = rt.avatar_file || (status.avatars || [])[0] || "digital-human.png";
@@ -94,13 +128,26 @@ function paintAvatarForm() {
   )).join("");
 }
 
-document.getElementById("poseList").addEventListener("click", (event) => {
+document.getElementById("poseList").addEventListener("click", async (event) => {
   const btn = event.target.closest(".pose-opt");
   if (!btn) return;
   selectedPose = btn.dataset.pose;
   document.querySelectorAll(".pose-opt").forEach((el) => {
     el.classList.toggle("on", el.dataset.pose === selectedPose);
   });
+  try {
+    const resp = await fetch(`${API}/api/v1/maintain/runtime`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ pose_action: selectedPose }),
+    });
+    const data = await resp.json();
+    if (!resp.ok) return;
+    status.runtime = { ...(status.runtime || {}), ...data };
+    pushRuntime(data);
+  } catch (_) {
+    /* overlay 轮询会跟上 */
+  }
 });
 
 document.getElementById("avatarList").addEventListener("click", (event) => {
@@ -210,7 +257,7 @@ $("avatarForm").addEventListener("submit", async (event) => {
     status.runtime = data;
     paintOverview();
     paintAvatarForm();
-    if (channel) channel.postMessage({ type: "runtime", payload: data });
+    pushRuntime(data);
     $("avatarMsg").textContent = "已保存，桌面数字人会同步。";
     $("avatarMsg").className = "msg ok";
   } catch (err) {
@@ -434,7 +481,7 @@ $("headForm").addEventListener("submit", async (event) => {
     status.runtime = data;
     paintOverview();
     paintHeadForm();
-    if (channel) channel.postMessage({ type: "runtime", payload: data });
+    pushRuntime(data);
     $("headFormMsg").textContent = "已保存，头顶会马上换内容。";
     $("headFormMsg").className = "msg ok";
   } catch (err) {
@@ -529,10 +576,6 @@ function syncRecurringFields() {
 }
 
 $("recEvery").addEventListener("change", syncRecurringFields);
-$("openRecurring").addEventListener("click", () => {
-  showPage("recurring");
-  $("recFillWater").click();
-});
 
 $("recFillWater").addEventListener("click", () => {
   $("recTitle").value = "半点喝水";
@@ -664,6 +707,140 @@ async function loadLogs() {
 
 $("logLevel").addEventListener("change", renderLogs);
 $("refreshLogs").addEventListener("click", loadLogs);
+
+let journalDate = "";
+let journalSaved = "";
+let journalTimer = null;
+let journalSaving = false;
+
+function todayIso() {
+  return ymd(new Date());
+}
+
+function shiftIso(iso, days) {
+  const [y, m, d] = iso.split("-").map(Number);
+  const dt = new Date(y, m - 1, d);
+  dt.setDate(dt.getDate() + days);
+  return ymd(dt);
+}
+
+function setJournalStatus(text, ok) {
+  const el = $("journalStatus");
+  if (!el) return;
+  el.textContent = text || "";
+  el.className = ok === false ? "err" : (ok ? "ok" : "");
+}
+
+function paintJournal(note) {
+  journalDate = note.date;
+  journalSaved = note.content || "";
+  $("journalTitle").textContent = `记事 · ${note.date}`;
+  $("journalPath").textContent = note.storage_label || note.storage;
+  $("journalPath").title = note.path || "";
+  const editor = $("journalEditor");
+  if (editor.value !== journalSaved) editor.value = journalSaved;
+  setJournalStatus(note.exists ? "已载入" : "新日记", true);
+}
+
+async function loadJournal(date) {
+  const query = date || journalDate || todayIso();
+  try {
+    const resp = await fetch(`${API}/api/v1/journal?date=${encodeURIComponent(query)}`);
+    if (!resp.ok) {
+      setJournalStatus("读取失败", false);
+      return;
+    }
+    paintJournal(await resp.json());
+  } catch (err) {
+    setJournalStatus(err.message || "读取失败", false);
+  }
+}
+
+async function flushJournal(silent) {
+  const editor = $("journalEditor");
+  if (!editor) return;
+  const content = editor.value;
+  if (content === journalSaved) return;
+  if (journalSaving) return;
+  journalSaving = true;
+  if (!silent) setJournalStatus("保存中…");
+  try {
+    const resp = await fetch(`${API}/api/v1/journal`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ date: journalDate || todayIso(), content }),
+    });
+    if (!resp.ok) {
+      setJournalStatus("保存失败", false);
+      return;
+    }
+    paintJournal(await resp.json());
+    if (!silent) setJournalStatus("已保存", true);
+  } catch (err) {
+    setJournalStatus(err.message || "保存失败", false);
+  } finally {
+    journalSaving = false;
+  }
+}
+
+function scheduleJournalSave() {
+  if (journalTimer) clearTimeout(journalTimer);
+  journalTimer = setTimeout(() => flushJournal(false), 1500);
+}
+
+function insertJournalText(text, asBlock) {
+  const editor = $("journalEditor");
+  editor.focus();
+  const start = editor.selectionStart;
+  const value = editor.value;
+  const prefix = asBlock && value.trim() ? "\n\n" : (value && !value.endsWith("\n") ? "\n" : "");
+  editor.value = `${value.slice(0, start)}${prefix}${text}${value.slice(start)}`;
+  editor.selectionStart = editor.selectionEnd = start + prefix.length + text.length;
+  scheduleJournalSave();
+}
+
+$("journalEditor").addEventListener("input", scheduleJournalSave);
+$("journalPrev").addEventListener("click", async () => {
+  await flushJournal(true);
+  loadJournal(shiftIso(journalDate || todayIso(), -1));
+});
+$("journalNext").addEventListener("click", async () => {
+  await flushJournal(true);
+  loadJournal(shiftIso(journalDate || todayIso(), 1));
+});
+$("journalToday").addEventListener("click", async () => {
+  await flushJournal(true);
+  loadJournal(todayIso());
+});
+document.querySelectorAll(".journal-tools button").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    if (btn.dataset.block) insertJournalText(btn.dataset.block, true);
+    else insertJournalText(btn.dataset.md || "", false);
+  });
+});
+$("journalAppendForm").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const input = $("journalAppend");
+  const text = input.value.trim();
+  if (!text) return;
+  await flushJournal(true);
+  try {
+    const resp = await fetch(`${API}/api/v1/journal/append`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ date: journalDate || todayIso(), text }),
+    });
+    if (!resp.ok) {
+      setJournalStatus("写入失败", false);
+      return;
+    }
+    input.value = "";
+    paintJournal(await resp.json());
+    setJournalStatus("已写入", true);
+  } catch (err) {
+    setJournalStatus(err.message || "写入失败", false);
+  }
+});
 
 loadStatus()
   .then(() => loadQuote())

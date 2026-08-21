@@ -109,6 +109,11 @@ curl -sf "$BASE/overlay/" | grep -q '>记事<' || fail "Tab 文案未改为记�
 ! curl -sf "$BASE/overlay/" | grep -q 'data-tab="settings"' || fail "设置 Tab 仍在"
 pass "overlay 记事页"
 
+curl -sf "$BASE/overlay/" | grep -q 'id="remindList"' || fail "右侧提醒列表缺失"
+curl -sf "$BASE/overlay/" | grep -q 'id="remindForm"' && fail "右侧提醒仍有追加入口"
+curl -sf "$BASE/overlay/maintain.html" | grep -q 'id="remindForm"' || fail "维护面板日程追加入口丢失"
+pass "右侧提醒只读列表"
+
 saved="$(curl -sf -X PUT "$BASE/api/v1/journal" \
   -H "Content-Type: application/json" \
   -d '{"date":"2026-08-21","content":"## 今日重点\n- [ ] 验收记事"}')"
@@ -130,6 +135,10 @@ pass "journal 追加"
 
 curl -sf "$BASE/overlay/maintain.html" | grep -q '维护面板' || fail "维护面板页面未挂载"
 [[ -f "$ROOT/overlay/renderer/maintain.html" ]] || fail "maintain.html 文件缺失"
+curl -sf "$BASE/overlay/maintain.html" | grep -q 'data-page="remind">日程<' || fail "日程 Tab 未改名"
+curl -sf "$BASE/overlay/maintain.html" | grep -q 'data-page="recurring">提醒<' || fail "周期提醒未改名为提醒"
+curl -sf "$BASE/overlay/maintain.html" | grep -q 'data-page="journal">记事<' || fail "维护面板缺少记事 Tab"
+curl -sf "$BASE/overlay/maintain.html" | grep -q 'id="page-journal"' || fail "记事页未挂载"
 pass "maintain 页面"
 
 curl -sf -D /tmp/ox-cors.h -o /tmp/ox-cors.json -H "Origin: null" "$BASE/api/v1/maintain/status" >/dev/null \
@@ -139,7 +148,7 @@ pass "maintain CORS"
 
 status="$(curl -sf "$BASE/api/v1/maintain/status")"
 printf '%s' "$status" > /tmp/ox-maintain.json
-check_json 'import json; d=json.load(open("/tmp/ox-maintain.json")); assert d.get("ok") is True; assert d.get("backend")=="mock"; assert "digital-human.png" in d.get("avatars",[]); assert any(s.get("scene_id")=="steward" for s in d.get("scenes",[])); assert any(s.get("name")=="steward" for s in d.get("skills",[]))' "maintain/status 不完整"
+check_json 'import json; d=json.load(open("/tmp/ox-maintain.json")); assert d.get("ok") is True; assert d.get("backend")=="mock"; assert d.get("data_dir"); assert "digital-human.png" in d.get("avatars",[]); assert any(s.get("scene_id")=="steward" for s in d.get("scenes",[])); assert any(s.get("name")=="steward" for s in d.get("skills",[]))' "maintain/status 不完整"
 pass "maintain status"
 
 patched="$(curl -sf -X PATCH "$BASE/api/v1/maintain/runtime" \
@@ -156,8 +165,12 @@ printf '%s' "$pose" > /tmp/ox-pose.json
 check_json 'import json; d=json.load(open("/tmp/ox-pose.json")); assert d.get("pose_action")=="sit"; assert d.get("walk_wanted") is False' "姿态保存失败"
 pass "maintain pose_action"
 
-curl -sf "$BASE/overlay/maintain.js" | grep -q '翻跟头' || fail "维护面板缺少姿态动作"
-curl -sf "$BASE/overlay/assets/digital-human-sit.png" -o /dev/null || fail "坐下姿态图缺失"
+curl -sf -H 'Cache-Control: no-cache' "$BASE/overlay/maintain.js?v=0.1.1" | grep -q '翻跟头' || fail "维护面板缺少姿态动作"
+curl -sf -H 'Cache-Control: no-cache' "$BASE/overlay/maintain.js?v=0.1.1" | grep -q 'poseThumb' || fail "维护面板缺少姿态示例图"
+curl -sf -H 'Cache-Control: no-cache' "$BASE/overlay/maintain.js?v=0.1.1" | grep -q 'syncRuntime' || fail "维护面板未向桌面同步姿态"
+grep -q 'runtime-sync' "$ROOT/overlay/main.js" || fail "主进程缺少 runtime 同步通道"
+grep -q 'overlayUrl("maintain.html")' "$ROOT/overlay/main.js" || fail "维护面板未与桌面同源加载"
+curl -sf -H 'Cache-Control: no-cache' "$BASE/overlay/assets/digital-human-sit.png?v=0.1.1" -o /dev/null || fail "坐下姿态图缺失"
 pass "pose assets"
 
 logs="$(curl -sf "$BASE/api/v1/maintain/logs?limit=20")"
@@ -189,6 +202,18 @@ pass "cue ack"
 
 curl -sf "$BASE/overlay/" | grep -q '该喝水了' || fail "悬浮层缺少喝水气泡"
 pass "overlay 喝水气泡"
+
+overlay="$(curl -sf "$BASE/overlay/")"
+echo "$overlay" | grep -q 'data-action="maintain">维护面板<' || fail "右键缺少维护面板"
+echo "$overlay" | grep -q 'data-action="quit">退出<' || fail "右键缺少退出"
+echo "$overlay" | grep -q 'data-action="pose"' && fail "右键仍含姿态动作"
+echo "$overlay" | grep -q '打开对话' && fail "右键仍含打开对话"
+pass "右键仅维护面板与退出"
+
+grep -q 'panelOpen ? "floating"' "$ROOT/overlay/main.js" || fail "打开面板未把置顶降到 floating"
+grep -q 'set-ime-composing' "$ROOT/overlay/main.js" || fail "缺少组字时关闭置顶"
+grep -q 'setImeComposing' "$ROOT/overlay/preload.js" || fail "preload 未暴露输入法组字"
+pass "输入法候选框层级"
 
 PYTHONPATH="$ROOT" "$ROOT/.venv/bin/python" -m pytest "$ROOT/tests/test_maintain.py" "$ROOT/tests/test_scenes.py" "$ROOT/tests/test_cues.py" "$ROOT/tests/test_head.py" "$ROOT/tests/test_openclaw.py" "$ROOT/tests/test_recurring.py" "$ROOT/tests/test_journal.py" -q || fail "pytest 未通过"
 pass "pytest"
