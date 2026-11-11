@@ -11,21 +11,39 @@ cd ox-steward
 ./scripts/start.sh      # 后端 + 悬浮数字人
 ./scripts/stop.sh
 ./scripts/verify.sh     # Mock 验收
-./scripts/package-dmg.sh  # 打 Mac 安装包
+./scripts/package-dmg.sh  # 打 Mac 安装包并装进「应用程序」
+./scripts/autostart.sh install   # 登录自启：打开「应用程序 / 桌面小牛」
+./scripts/autostart.sh uninstall
 ```
 
 本地安装：打开 `dist/OxSteward-0.1.1-arm64.dmg`，把「桌面小牛」拖到「应用程序」。若系统提示未验证开发者，右键图标 → 打开。请从「应用程序」打开，不要打开仍挂载的旧 DMG 卷「桌面小牛」。
 
-数据目录有两套，重装 `.app` 本身不会清它们，但换启动方式会读到另一套空目录：
+日程、周期提醒、姿态、头顶消息进本机 PostgreSQL（`ox_steward.ox_store`），更新程序不会丢。`.env` 里配 `DATABASE_URL`。记事仍写 Obsidian。
 
-| 启动方式 | 配置 / 日程 / 周期提醒 | 记事 |
+```bash
+./scripts/init-pg.sh    # 建库并写入 DATABASE_URL
+```
+
+`.env` 与密钥仍按启动方式分目录；业务数据共用 PG：
+
+| 启动方式 | `.env` / 日志 | 记事 |
 |---|---|---|
-| 应用程序里的「桌面小牛」 | `~/Library/Application Support/ox-steward/`（`.env` + `data/*.json`） | 默认 Obsidian Everyday；写不了则 `…/ox-steward/data/diary/` |
-| `./scripts/start.sh` 开发态 | 仓库内 `ox-steward/.env` 与 `ox-steward/data/` | 同上 vault；回退是仓库 `data/diary/` |
+| 应用程序里的「桌面小牛」 | `~/Library/Application Support/ox-steward/` | 默认 Obsidian Everyday |
+| `./scripts/start.sh` 开发态 | 仓库内 `ox-steward/.env` | 同上 vault |
 
 维护面板「概览」会显示当前进程实际在用的数据目录。
 
-默认 `AI_MOCK_MODE=true`。对接 OpenClaw `main`（小二）时改 `.env`：
+默认 `AI_MOCK_MODE=true`。管家对话改走 AgentCenter 超级AI 时：
+
+- `AI_MOCK_MODE=false`
+- `STEWARD_BACKEND=agentcenter`
+- `AGENTCENTER_URL=http://47.113.225.93:8080`（本机中台则用 `http://127.0.0.1:8013`）
+- `AGENTCENTER_PLATFORM=desktop`、`AGENTCENTER_CHANNEL=desktop`（已上线云端只接受这两项）
+- `AGENTCENTER_ENROLL_TOKEN` 与中台 `FLEET_ENROLL_TOKEN` 相同
+
+桌面小牛以 APP 类型登记（`platform=app`，对话 `channel=app`），不领任务。只有默认管家场景转发原话。行情、提醒、喝水、记事仍在本机。中台没开时气泡会说明，数字人照常。旧的语音终端令牌会在下一句对话时按 APP 重新登记。
+
+对接 OpenClaw `main`（小二）时改 `.env`：
 
 - `AI_MOCK_MODE=false`
 - `STEWARD_BACKEND=openclaw`

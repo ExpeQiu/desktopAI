@@ -2,7 +2,11 @@ const { contextBridge, ipcRenderer } = require("electron");
 
 contextBridge.exposeInMainWorld("oxDesktop", {
   setIgnoreMouse: (ignore) => ipcRenderer.send("set-ignore-mouse-events", ignore),
-  move: (x, y) => ipcRenderer.send("move", x, y),
+  move: (x, y) => {
+    if (!Number.isFinite(x) || !Number.isFinite(y)) return;
+    ipcRenderer.send("move", x, y);
+  },
+  log: (line) => ipcRenderer.send("overlay-log", String(line).slice(0, 500)),
   resize: (open) => ipcRenderer.send("resize", open),
   setFocusable: (focusable) => ipcRenderer.send("set-focusable", focusable),
   workArea: () => ipcRenderer.invoke("work-area"),

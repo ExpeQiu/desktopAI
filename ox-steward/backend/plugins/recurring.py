@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import json
 import uuid
 from datetime import datetime, timezone
 from typing import Optional
@@ -8,6 +7,7 @@ from typing import Optional
 from backend.config import DATA_DIR
 from backend.logger import get_logger
 from backend.schemas.models import RecurringIn, RecurringPatch, RecurringReminder
+from backend.store import load_doc, save_doc
 
 log = get_logger("ox-steward.recurring")
 DATA_PATH = DATA_DIR / "data" / "recurring.json"
@@ -35,18 +35,12 @@ def water_builtin(*, enabled: bool = True) -> RecurringReminder:
 
 
 def _load_raw() -> list[dict]:
-    if not DATA_PATH.exists():
-        return []
-    try:
-        raw = json.loads(DATA_PATH.read_text(encoding="utf-8"))
-    except json.JSONDecodeError:
-        return []
+    raw = load_doc("recurring", [], DATA_PATH)
     return raw if isinstance(raw, list) else []
 
 
 def _save(items: list[dict]) -> None:
-    DATA_PATH.parent.mkdir(parents=True, exist_ok=True)
-    DATA_PATH.write_text(json.dumps(items, ensure_ascii=False, indent=2), encoding="utf-8")
+    save_doc("recurring", items, DATA_PATH)
 
 
 def _normalize(payload: RecurringIn) -> RecurringIn:

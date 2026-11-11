@@ -85,6 +85,15 @@ class Settings(BaseSettings):
     openclaw_model: str = ""
     openclaw_timeout_sec: float = 180
 
+    agentcenter_url: str = "http://127.0.0.1:8013"
+    agentcenter_enroll_token: str = ""
+    agentcenter_device_id: str = "ox-steward"
+    agentcenter_device_name: str = "桌面小牛"
+    agentcenter_workspace: str = "cyber"
+    agentcenter_platform: str = "desktop"
+    agentcenter_channel: str = "desktop"
+    agentcenter_timeout_sec: float = 30
+
     quote_source: str = "mock"
     quote_symbol: str = "sh000300"
     quote_title: str = "仿真盘(模拟)奖励"
@@ -92,6 +101,10 @@ class Settings(BaseSettings):
 
     journal_vault_dir: str = ""
     journal_fallback_dir: str = ""
+
+    # 空则有 DATABASE_URL 用 postgres；验收设 OX_STORE=json
+    ox_store: str = ""
+    database_url: str = ""
 
     @model_validator(mode="after")
     def fill_openclaw(self):

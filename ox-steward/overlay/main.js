@@ -276,9 +276,27 @@ app.whenReady().then(async () => {
 
 ipcMain.handle("work-area", () => screen.getPrimaryDisplay().workArea);
 
+function windowCoord(value) {
+  const n = Math.round(Number(value));
+  // setPosition 只接受 int32。NaN、Infinity 在这里是 number，
+  // Electron 转换失败时文案停在 "conversion failure from"，并弹出主进程错误窗。
+  if (!Number.isSafeInteger(n) || n < -2147483648 || n > 2147483647) return null;
+  return n;
+}
+
 ipcMain.on("move", (_event, x, y) => {
-  if (!win) return;
-  win.setPosition(Math.round(x), Math.round(y), false);
+  if (!win || win.isDestroyed()) return;
+  const px = windowCoord(x);
+  const py = windowCoord(y);
+  if (px === null || py === null) {
+    logOverlay(`move ignored x=${x} y=${y}`);
+    return;
+  }
+  try {
+    win.setPosition(px, py, false);
+  } catch (err) {
+    logOverlay(`setPosition failed x=${px} y=${py} ${err}`);
+  }
 });
 
 ipcMain.on("resize", (_event, open) => {
@@ -325,6 +343,10 @@ ipcMain.on("runtime-sync", (_event, payload) => {
   const pose = payload && payload.pose_action;
   logOverlay(`runtime-sync pose=${pose || "-"}`);
   if (win && !win.isDestroyed()) win.webContents.send("runtime-sync", payload);
+});
+
+ipcMain.on("overlay-log", (_event, line) => {
+  logOverlay(`renderer ${String(line).slice(0, 500)}`);
 });
 
 ipcMain.on("quit", () => app.quit());

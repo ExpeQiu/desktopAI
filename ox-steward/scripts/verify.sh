@@ -10,6 +10,7 @@ export STEWARD_BACKEND=mock
 export QUOTE_SOURCE=mock
 export JOURNAL_VAULT_DIR="/tmp/ox-journal-verify"
 export JOURNAL_FALLBACK_DIR="/tmp/ox-journal-fallback"
+export OX_STORE=json
 rm -rf "$JOURNAL_VAULT_DIR" "$JOURNAL_FALLBACK_DIR"
 mkdir -p "$JOURNAL_VAULT_DIR"
 
@@ -215,7 +216,7 @@ grep -q 'set-ime-composing' "$ROOT/overlay/main.js" || fail "缺少组字时关�
 grep -q 'setImeComposing' "$ROOT/overlay/preload.js" || fail "preload 未暴露输入法组字"
 pass "输入法候选框层级"
 
-PYTHONPATH="$ROOT" "$ROOT/.venv/bin/python" -m pytest "$ROOT/tests/test_maintain.py" "$ROOT/tests/test_scenes.py" "$ROOT/tests/test_cues.py" "$ROOT/tests/test_head.py" "$ROOT/tests/test_openclaw.py" "$ROOT/tests/test_recurring.py" "$ROOT/tests/test_journal.py" -q || fail "pytest 未通过"
+PYTHONPATH="$ROOT" "$ROOT/.venv/bin/python" -m pytest "$ROOT/tests/test_maintain.py" "$ROOT/tests/test_scenes.py" "$ROOT/tests/test_cues.py" "$ROOT/tests/test_head.py" "$ROOT/tests/test_openclaw.py" "$ROOT/tests/test_recurring.py" "$ROOT/tests/test_journal.py" "$ROOT/tests/test_store.py" -q || fail "pytest 未通过"
 pass "pytest"
 
 "$ROOT/scripts/stop.sh" >/dev/null 2>&1 || true

@@ -24,6 +24,8 @@ for pkg in (
     "h11",
     "idna",
     "annotated_doc",
+    "psycopg",
+    "psycopg_binary",
 ):
     try:
         pkg_datas, pkg_binaries, pkg_hidden = collect_all(pkg)

@@ -33,6 +33,8 @@ class JsonFormatter(logging.Formatter):
             "cue_kind",
             "cue_id",
             "agent_id",
+            "intent",
+            "task_id",
             "pose_action",
             "journal_date",
             "storage",

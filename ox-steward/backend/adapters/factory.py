@@ -1,3 +1,4 @@
+from backend.adapters.agentcenter import AgentCenterBackend
 from backend.adapters.base import ChatBackend
 from backend.adapters.hermes import HermesBackend
 from backend.adapters.llm import LlmBackend
@@ -10,6 +11,7 @@ _REGISTRY = {
     "llm": LlmBackend,
     "hermes": HermesBackend,
     "openclaw": OpenClawBackend,
+    "agentcenter": AgentCenterBackend,
 }
 
 

@@ -1,30 +1,24 @@
 from __future__ import annotations
 
-import json
 import uuid
 from datetime import datetime, timezone
-from pathlib import Path
 
 from backend.config import DATA_DIR
 from backend.logger import get_logger
 from backend.schemas.models import Reminder, ReminderIn
+from backend.store import load_doc, save_doc
 
 log = get_logger("ox-steward.reminders")
 DATA_PATH = DATA_DIR / "data" / "reminders.json"
 
 
 def _load() -> list[dict]:
-    if not DATA_PATH.exists():
-        return []
-    try:
-        return json.loads(DATA_PATH.read_text(encoding="utf-8"))
-    except json.JSONDecodeError:
-        return []
+    raw = load_doc("reminders", [], DATA_PATH)
+    return raw if isinstance(raw, list) else []
 
 
 def _save(items: list[dict]) -> None:
-    DATA_PATH.parent.mkdir(parents=True, exist_ok=True)
-    DATA_PATH.write_text(json.dumps(items, ensure_ascii=False, indent=2), encoding="utf-8")
+    save_doc("reminders", items, DATA_PATH)
 
 
 def list_reminders(*, include_done: bool = False) -> list[Reminder]:

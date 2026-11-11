@@ -138,6 +138,9 @@ hdiutil create -volname "桌面小牛" -srcfolder "$DMG_ROOT" -ov -format UDZO "
 xattr -cr "$OUT_DMG" || true
 
 ls -lh "$OUT_DMG" "$OUT_APP"
+if [[ "${OX_INSTALL_APP:-1}" == "1" ]]; then
+  "$ROOT/scripts/install-app.sh" "$OUT_APP"
+fi
 echo "[pack] done $(date '+%Y-%m-%dT%H:%M:%S')"
 echo "[pack] dmg=$OUT_DMG"
 echo "[pack] app=$OUT_APP"

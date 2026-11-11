@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import json
 import uuid
 from datetime import datetime
 from typing import Optional
@@ -9,6 +8,7 @@ from backend.config import DATA_DIR
 from backend.logger import get_logger
 from backend.plugins import recurring
 from backend.services import runtime as runtime_svc
+from backend.store import load_doc, save_doc
 
 log = get_logger("ox-steward.cues")
 STATE_PATH = DATA_DIR / "data" / "cues_state.json"
@@ -47,12 +47,7 @@ def make_cue(item: recurring.RecurringReminder, slot: str, demo: bool = False) -
 
 def _load_state() -> dict:
     empty = {"last_water_slot": "", "pending_demo": None, "last_slots": {}}
-    if not STATE_PATH.exists():
-        return empty
-    try:
-        raw = json.loads(STATE_PATH.read_text(encoding="utf-8"))
-    except json.JSONDecodeError:
-        return empty
+    raw = load_doc("cues_state", empty, STATE_PATH)
     if not isinstance(raw, dict):
         return empty
     raw.setdefault("last_water_slot", "")
@@ -66,8 +61,7 @@ def _load_state() -> dict:
 
 
 def _save_state(state: dict) -> None:
-    STATE_PATH.parent.mkdir(parents=True, exist_ok=True)
-    STATE_PATH.write_text(json.dumps(state, ensure_ascii=False, indent=2), encoding="utf-8")
+    save_doc("cues_state", state, STATE_PATH)
 
 
 def _water_allowed(item: recurring.RecurringReminder, enabled: Optional[bool]) -> bool:

@@ -21,9 +21,20 @@ SYSTEM_PROMPT = (
     "不要编造未提供的价格数字。"
 )
 
+# 只有默认管家场景把原话交给超级AI（APP 通道）。行情、提醒、简报留在本机。
+_CENTER_SCENE = "steward"
+
 
 def _history(conversation_id: str) -> list[dict]:
     return _HISTORY.setdefault(conversation_id, [{"role": "system", "content": SYSTEM_PROMPT}])
+
+
+def _local_reply(scene_id: str) -> str:
+    if scene_id == "remind":
+        return "提醒记在本机。"
+    if scene_id == "briefing":
+        return "简报留在桌面上。"
+    return "行情在本地。"
 
 
 def _render(template: str, reply: str, extra: dict) -> str:
@@ -68,20 +79,32 @@ async def handle_chat(req: ChatRequest) -> ChatResponse:
             extra["reminders"] = [r.model_dump() for r in reminders.list_reminders()]
 
     messages = _history(conversation_id)
-    skill_hint = "、".join(contract.skill_names)
-    rules = "；".join(contract.output_rules)
-    user_content = (
-        f"[scene={contract.scene_id} skills={skill_hint} rules={rules}]\n"
-        f"{req.user_message}"
-    )
-    if resolve_backend_name() == "openclaw":
+    backend_name = resolve_backend_name()
+    use_center = backend_name == "agentcenter" and contract.scene_id == _CENTER_SCENE
+    if backend_name == "agentcenter" and not use_center:
+        raw_reply = _local_reply(contract.scene_id)
+        messages.append({"role": "user", "content": req.user_message})
+    else:
+        skill_hint = "、".join(contract.skill_names)
+        rules = "；".join(contract.output_rules)
         user_content = (
-            f"[from=ox-steward agent={settings.openclaw_agent_id}]\n"
-            "请用简短中文回复，适合桌面气泡。\n"
-            f"{user_content}"
+            f"[scene={contract.scene_id} skills={skill_hint} rules={rules}]\n"
+            f"{req.user_message}"
         )
-    messages.append({"role": "user", "content": user_content})
-    raw_reply = await backend.chat(messages, scene_id=contract.scene_id, conversation_id=conversation_id)
+        if use_center:
+            user_content = req.user_message
+        elif backend_name == "openclaw":
+            user_content = (
+                f"[from=ox-steward agent={settings.openclaw_agent_id}]\n"
+                "请用简短中文回复，适合桌面气泡。\n"
+                f"{user_content}"
+            )
+        messages.append({"role": "user", "content": user_content})
+        raw_reply = await backend.chat(messages, scene_id=contract.scene_id, conversation_id=conversation_id)
+        if use_center:
+            from backend.adapters.agentcenter import take_turn_meta
+
+            extra.update(take_turn_meta(conversation_id))
     reply = _render(contract.output_template, raw_reply, extra)
     messages.append({"role": "assistant", "content": reply})
 
@@ -91,8 +114,10 @@ async def handle_chat(req: ChatRequest) -> ChatResponse:
             "scene_id": contract.scene_id,
             "skill_names": contract.skill_names,
             "conversation_id": conversation_id,
-            "backend": resolve_backend_name(),
-            "agent_id": settings.openclaw_agent_id if resolve_backend_name() == "openclaw" else None,
+            "backend": backend_name,
+            "agent_id": settings.openclaw_agent_id if backend_name == "openclaw" else None,
+            "intent": extra.get("intent") or None,
+            "task_id": extra.get("task_id") or None,
         },
     )
     from backend.services import head as head_svc

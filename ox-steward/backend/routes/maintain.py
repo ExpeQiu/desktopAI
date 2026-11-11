@@ -7,6 +7,7 @@ from backend.plugins import reminders, recurring
 from backend.schemas.models import RuntimePatch
 from backend.services import logs_tail, runtime, skills_index
 from backend.services.scene_contract import load_scenes
+from backend.store import status as store_status
 from backend.tools.registry import list_tools
 
 router = APIRouter(prefix="/api/v1/maintain")
@@ -26,6 +27,8 @@ async def maintain_status():
         "ok": True,
         "service": "ox-steward",
         "data_dir": str(DATA_DIR),
+        "store": store_status().get("store"),
+        "store_ok": store_status().get("store_ok"),
         "backend": backend_name,
         "backend_configured": settings.steward_backend,
         "openclaw_agent_id": settings.openclaw_agent_id,
@@ -42,7 +45,7 @@ async def maintain_status():
         "avatars": runtime.list_avatars(),
         "runtime": runtime.load().model_dump(),
         "reminders_count": len(reminders.list_reminders()),
-        "backends_available": ["mock", "llm", "hermes", "openclaw"],
+        "backends_available": ["mock", "llm", "hermes", "openclaw", "agentcenter"],
     }
     log.info(
         "maintain_status",

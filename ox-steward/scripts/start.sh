@@ -17,6 +17,7 @@ _STEWARD_BACKEND="${STEWARD_BACKEND-}"
 _QUOTE_SOURCE="${QUOTE_SOURCE-}"
 _JOURNAL_VAULT_DIR="${JOURNAL_VAULT_DIR-}"
 _JOURNAL_FALLBACK_DIR="${JOURNAL_FALLBACK_DIR-}"
+_OX_STORE="${OX_STORE-}"
 source .env
 set +a
 if [[ -n "$_OX_OVERLAY" ]]; then OX_OVERLAY="$_OX_OVERLAY"; fi
@@ -26,6 +27,7 @@ if [[ -n "$_STEWARD_BACKEND" ]]; then export STEWARD_BACKEND="$_STEWARD_BACKEND"
 if [[ -n "$_QUOTE_SOURCE" ]]; then export QUOTE_SOURCE="$_QUOTE_SOURCE"; fi
 if [[ -n "$_JOURNAL_VAULT_DIR" ]]; then export JOURNAL_VAULT_DIR="$_JOURNAL_VAULT_DIR"; fi
 if [[ -n "$_JOURNAL_FALLBACK_DIR" ]]; then export JOURNAL_FALLBACK_DIR="$_JOURNAL_FALLBACK_DIR"; fi
+if [[ -n "$_OX_STORE" ]]; then export OX_STORE="$_OX_STORE"; fi
 if [[ -z "${OPENCLAW_GATEWAY_TOKEN:-}" && -f "$HOME/.openclaw/.env" ]]; then
   OPENCLAW_GATEWAY_TOKEN="$(grep -E '^OPENCLAW_GATEWAY_TOKEN=' "$HOME/.openclaw/.env" | tail -1 | cut -d= -f2- | tr -d "\"'")"
   export OPENCLAW_GATEWAY_TOKEN

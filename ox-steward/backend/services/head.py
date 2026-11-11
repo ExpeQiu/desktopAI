@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import json
 import uuid
 from datetime import datetime, timezone
 
@@ -8,19 +7,15 @@ from backend.config import DATA_DIR, settings
 from backend.logger import get_logger
 from backend.plugins import reminders
 from backend.services import runtime
+from backend.store import delete_doc, load_doc, save_doc
 
 log = get_logger("ox-steward.head")
 NOTICE_PATH = DATA_DIR / "data" / "head.json"
 
 
 def load_notice() -> dict:
-    if not NOTICE_PATH.exists():
-        return {}
-    try:
-        data = json.loads(NOTICE_PATH.read_text(encoding="utf-8"))
-        return data if isinstance(data, dict) else {}
-    except json.JSONDecodeError:
-        return {}
+    data = load_doc("head", {}, NOTICE_PATH)
+    return data if isinstance(data, dict) else {}
 
 
 def record_notice(kind: str, title: str, body: str) -> dict:
@@ -31,15 +26,13 @@ def record_notice(kind: str, title: str, body: str) -> dict:
         "body": (body or "").replace("\n", " ").strip()[:80],
         "at": datetime.now(timezone.utc).isoformat(),
     }
-    NOTICE_PATH.parent.mkdir(parents=True, exist_ok=True)
-    NOTICE_PATH.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
+    save_doc("head", payload, NOTICE_PATH)
     log.info("head_notice", extra={"skill_name": "head", "run_id": payload["kind"]})
     return payload
 
 
 def clear_notice() -> None:
-    if NOTICE_PATH.exists():
-        NOTICE_PATH.unlink()
+    delete_doc("head", NOTICE_PATH)
     log.info("head_notice_cleared", extra={"skill_name": "head", "run_id": "notice"})
 
 

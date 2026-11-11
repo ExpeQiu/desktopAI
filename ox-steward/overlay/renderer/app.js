@@ -219,7 +219,27 @@ function setImeComposing(on) {
 document.addEventListener("compositionstart", () => setImeComposing(true));
 document.addEventListener("compositionend", () => setImeComposing(false));
 
+let lastBadMoveLog = 0;
+
+function noteBadMove(detail) {
+  const now = Date.now();
+  if (now - lastBadMoveLog < 2000) return;
+  lastBadMoveLog = now;
+  if (desktop && desktop.log) desktop.log(detail);
+}
+
+function repairPos(reason) {
+  const ax = Number.isFinite(area && area.x) ? area.x : 0;
+  const ay = Number.isFinite(area && area.y) ? area.y : 0;
+  const aw = Number.isFinite(area && area.width) && area.width > 0 ? area.width : 1440;
+  const ah = Number.isFinite(area && area.height) && area.height > 0 ? area.height : 900;
+  winX = ax + Math.max(40, aw - PET_W - 80);
+  winY = ay + Math.max(40, ah - PET_H - 40);
+  noteBadMove(`repair pos (${reason}) -> ${Math.round(winX)},${Math.round(winY)}`);
+}
+
 function applyPos() {
+  if (!Number.isFinite(winX) || !Number.isFinite(winY)) repairPos("non-finite");
   if (desktop) desktop.move(winX, winY);
   if (!oxWrap.classList.contains("facing") && poseAction === "walk") {
     oxWrap.classList.toggle("left", dir < 0);
@@ -246,7 +266,12 @@ function setWalkWanted(on) {
 
 async function initArea() {
   if (desktop && desktop.workArea) {
-    area = await desktop.workArea();
+    const next = await desktop.workArea();
+    if (next && [next.x, next.y, next.width, next.height].every((n) => Number.isFinite(n))) {
+      area = next;
+    } else {
+      noteBadMove(`workArea ignored ${JSON.stringify(next)}`);
+    }
   }
   let restored = null;
   try {
@@ -495,6 +520,11 @@ ticker.addEventListener("click", (event) => {
 pet.addEventListener("mousedown", (event) => {
   if (event.button !== 0) return;
   if (event.target.closest("#speech")) return;
+  if (!Number.isFinite(event.screenX) || !Number.isFinite(event.screenY)) {
+    noteBadMove(`drag down skip screen=${event.screenX},${event.screenY}`);
+    return;
+  }
+  if (!Number.isFinite(winX) || !Number.isFinite(winY)) repairPos("drag-down");
   if (scripted) endCue();
   dragging = true;
   walking = false;
@@ -505,6 +535,10 @@ pet.addEventListener("mousedown", (event) => {
 
 window.addEventListener("mousemove", (event) => {
   if (!dragging) return;
+  if (!Number.isFinite(event.screenX) || !Number.isFinite(event.screenY)) {
+    noteBadMove(`drag move skip screen=${event.screenX},${event.screenY}`);
+    return;
+  }
   winX = event.screenX - dragOff.x;
   winY = event.screenY - dragOff.y;
   applyPos();
@@ -902,7 +936,7 @@ function ensureIntervalOption(sec) {
 
 function applyRuntime(rt) {
   if (!rt) return;
-  if (typeof rt.walk_speed === "number") speed = rt.walk_speed;
+  if (typeof rt.walk_speed === "number" && Number.isFinite(rt.walk_speed)) speed = rt.walk_speed;
   const nextPose = rt.pose_action || (typeof rt.walk_wanted === "boolean" ? (rt.walk_wanted ? "walk" : poseAction) : poseAction);
   const poseChanged = nextPose !== poseAction;
   if (rt.pose_action) poseAction = rt.pose_action;

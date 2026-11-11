@@ -1,12 +1,12 @@
 from __future__ import annotations
 
-import json
 import re
 from pathlib import Path
 
 from backend.config import DATA_DIR, ROOT
 from backend.logger import get_logger
 from backend.schemas.models import POSE_ACTIONS, RuntimePatch, RuntimePrefs
+from backend.store import load_doc, save_doc
 
 log = get_logger("ox-steward.runtime")
 DATA_PATH = DATA_DIR / "data" / "runtime.json"
@@ -40,10 +40,10 @@ def _validate_avatar(name: str) -> str:
 
 
 def load() -> RuntimePrefs:
-    if not DATA_PATH.exists():
+    raw = load_doc("runtime", None, DATA_PATH)
+    if raw is None:
         return RuntimePrefs()
     try:
-        raw = json.loads(DATA_PATH.read_text(encoding="utf-8"))
         prefs = RuntimePrefs.model_validate(raw)
     except Exception:
         log.warning("runtime_corrupt", extra={"run_id": "runtime"})
@@ -55,11 +55,7 @@ def load() -> RuntimePrefs:
 
 
 def save(prefs: RuntimePrefs) -> RuntimePrefs:
-    DATA_PATH.parent.mkdir(parents=True, exist_ok=True)
-    DATA_PATH.write_text(
-        json.dumps(prefs.model_dump(), ensure_ascii=False, indent=2),
-        encoding="utf-8",
-    )
+    save_doc("runtime", prefs.model_dump(), DATA_PATH)
     log.info(
         "runtime_saved",
         extra={
