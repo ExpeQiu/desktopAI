@@ -38,10 +38,10 @@ cd ox-steward
 - `AI_MOCK_MODE=false`
 - `STEWARD_BACKEND=agentcenter`
 - `AGENTCENTER_URL=http://47.113.225.93:8080`（本机中台则用 `http://127.0.0.1:8013`）
-- `AGENTCENTER_PLATFORM=desktop`、`AGENTCENTER_CHANNEL=desktop`（已上线云端只接受这两项）
 - `AGENTCENTER_ENROLL_TOKEN` 与中台 `FLEET_ENROLL_TOKEN` 相同
+- `AGENTCENTER_CENTER_ID` 可留空，启动后从云端 `/api/health` 的 `center_id` 读取
 
-桌面小牛以 APP 类型登记（`platform=app`，对话 `channel=app`），不领任务。只有默认管家场景转发原话。行情、提醒、喝水、记事仍在本机。中台没开时气泡会说明，数字人照常。旧的语音终端令牌会在下一句对话时按 APP 重新登记。
+桌面小牛走协议 v2 客户端会话：`POST /api/v2/clients/enroll` 换 `client_token`，管家原话发到 `POST /api/super-ai/client/turn`。这条会话只对话，不领任务。行情、提醒、喝水、记事仍在本机。中台没开时气泡会说明，数字人照常。旧的设备令牌会在下一句对话时按客户端会话重新登记。
 
 对接 OpenClaw `main`（小二）时改 `.env`：
 

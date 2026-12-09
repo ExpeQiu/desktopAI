@@ -7,7 +7,7 @@
 | GET | `/health` | 存活；返回 backend / mock / openclaw_agent_id |
 | GET | `/api/v1/scenes` | 场景合同列表 |
 | GET | `/api/v1/scenes/{id}` | 合同详情 |
-| POST | `/api/v1/chat` | 主控一轮对话。`STEWARD_BACKEND=agentcenter` 时，仅 `steward` 场景把原话转到 AgentCenter `POST /api/super-ai/device/turn`（`channel=app`，登记 `platform=app`） |
+| POST | `/api/v1/chat` | 主控一轮对话。`STEWARD_BACKEND=agentcenter` 时，仅 `steward` 场景把原话转到 AgentCenter 协议 v2：`POST /api/v2/clients/enroll` 后 `POST /api/super-ai/client/turn` |
 | GET | `/api/v1/quotes` | 指数/订阅行情 |
 | GET | `/api/v1/reminders` | 提醒列表 |
 | POST | `/api/v1/reminders` | 新增提醒 |

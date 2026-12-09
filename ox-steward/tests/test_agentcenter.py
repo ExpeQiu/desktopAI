@@ -43,12 +43,17 @@ class _Client:
 
     async def post(self, url, headers=None, json=None):
         _Client.posts.append({"url": url, "headers": headers or {}, "json": json or {}})
-        if url.endswith("/device/enroll"):
-            assert json["platform"] == "desktop"
-            assert json["device_id"] == "ox-steward"
-            return _Resp({"device_token": "devtok", "device_id": "ox-steward", "name": "桌面小牛"})
-        assert headers["X-Device-Token"] == "devtok"
-        assert json["channel"] == "desktop"
+        if url.endswith("/clients/enroll"):
+            assert json["protocol_version"] == 2
+            assert json["center_id"] == "center-1"
+            assert json["client_id"] == "ox-steward"
+            return _Resp({
+                "client_token": "devtok",
+                "client_id": "ox-steward",
+                "center_id": "center-1",
+                "expires_at": "2099-01-01T00:00:00Z",
+            })
+        assert headers["X-Client-Token"] == "devtok"
         assert json["session_id"]
         text = json["text"]
         if "确认" not in text:
@@ -102,6 +107,7 @@ def _enable(monkeypatch, tmp_path):
     monkeypatch.setattr(settings, "agentcenter_url", "http://center.test")
     monkeypatch.setattr(settings, "agentcenter_enroll_token", "secret")
     monkeypatch.setattr(settings, "agentcenter_device_id", "ox-steward")
+    monkeypatch.setattr(settings, "agentcenter_center_id", "center-1")
     monkeypatch.setattr(settings, "agentcenter_workspace", "cyber")
     monkeypatch.setattr(ac, "LINK_PATH", tmp_path / "link.json")
     watched = []
@@ -134,8 +140,8 @@ def test_steward_round_keeps_pending(monkeypatch, tmp_path):
         return second
 
     asyncio.run(scenario())
-    enrolls = [item for item in _Client.posts if item["url"].endswith("/device/enroll")]
-    turns = [item for item in _Client.posts if item["url"].endswith("/device/turn")]
+    enrolls = [item for item in _Client.posts if item["url"].endswith("/clients/enroll")]
+    turns = [item for item in _Client.posts if item["url"].endswith("/client/turn")]
     assert len(enrolls) == 1
     assert len(turns) == 2
     assert turns[1]["json"]["pending"]["action"] == "create_task"

@@ -1,8 +1,9 @@
-"""超级AI 出口：桌面小牛把管家原话送进 AgentCenter。云端当前认 desktop。"""
+"""超级AI 出口：桌面小牛用协议 v2 客户端会话把管家原话送进 AgentCenter。"""
 
 from __future__ import annotations
 
 import asyncio
+from datetime import datetime, timedelta, timezone
 
 import httpx
 
@@ -19,16 +20,11 @@ POLL_INTERVAL_SEC = 2.0
 POLL_TIMES = 60
 
 
-def _platform() -> str:
-    return (settings.agentcenter_platform or "desktop").strip() or "desktop"
+CLIENT_KIND = "client/v2"
 
 
-def _channel() -> str:
-    return (settings.agentcenter_channel or _platform()).strip() or "desktop"
-
-
-def _client_kind() -> str:
-    return f"{_platform()}/{_channel()}"
+def _client_id() -> str:
+    return (settings.agentcenter_device_id or "ox-steward").strip() or "ox-steward"
 
 DOWN_REPLY = "中台没开，这句话先留在桌面上。"
 TOKEN_REPLY = "还没配置中台登记令牌。"
@@ -76,7 +72,7 @@ class AgentCenterBackend(ChatBackend):
                 last_href=str(last.get("href") or ""),
             )
         except _AuthExpired:
-            link["device_token"] = ""
+            link["client_token"] = ""
             _save_link(link)
             try:
                 token = await _token(link, force=True)
@@ -121,7 +117,7 @@ class AgentCenterBackend(ChatBackend):
                 "intent": intent or None,
                 "task_id": task_id or None,
                 "run_id": run_id or None,
-                "client_kind": _client_kind(),
+                "client_kind": CLIENT_KIND,
             },
         )
         return reply
@@ -142,7 +138,8 @@ def _load_link() -> dict:
     data = load_doc(LINK_KEY, {}, LINK_PATH)
     if not isinstance(data, dict):
         data = {}
-    data.setdefault("device_token", "")
+    data.setdefault("client_token", "")
+    data.setdefault("expires_at", "")
     data.setdefault("pending", {})
     data.setdefault("turns", {})
     return data
@@ -238,34 +235,71 @@ def _fail(scene_id: str, conversation_id: str, exc: _CenterError) -> str:
     return exc.reply
 
 
+def _token_fresh(link: dict) -> str:
+    if link.get("client_kind") != CLIENT_KIND:
+        return ""
+    token = str(link.get("client_token") or "")
+    if not token:
+        return ""
+    raw = str(link.get("expires_at") or "")
+    if not raw:
+        return token
+    try:
+        when = datetime.fromisoformat(raw.replace("Z", "+00:00"))
+    except ValueError:
+        return ""
+    if when.tzinfo is None:
+        when = when.replace(tzinfo=timezone.utc)
+    if when <= datetime.now(timezone.utc) + timedelta(seconds=60):
+        return ""
+    return token
+
+
+async def _center_id() -> str:
+    pinned = (settings.agentcenter_center_id or "").strip()
+    if pinned:
+        return pinned
+    resp = await _get("/api/health")
+    if resp.status_code >= 400:
+        raise _CenterError(DOWN_REPLY)
+    center = str(_json_body(resp).get("center_id") or "").strip()
+    if not center:
+        raise _CenterError(DOWN_REPLY)
+    return center
+
+
 async def _token(link: dict, *, force: bool = False) -> str:
-    current = "" if force else str(link.get("device_token") or "")
-    if current and link.get("client_kind") == _client_kind():
+    current = "" if force else _token_fresh(link)
+    if current:
         return current
     body = {
         "enroll_token": settings.agentcenter_enroll_token,
-        "device_id": settings.agentcenter_device_id or "ox-steward",
-        "name": settings.agentcenter_device_name or "桌面小牛",
-        "platform": _platform(),
+        "center_id": await _center_id(),
+        "client_id": _client_id(),
+        "workspace_id": settings.agentcenter_workspace or "cyber",
+        "device_id": _client_id(),
+        "protocol_version": 2,
     }
-    resp = await _post("/api/super-ai/device/enroll", body)
+    resp = await _post("/api/v2/clients/enroll", body)
     if resp.status_code == 401:
         raise _CenterError(BAD_TOKEN_REPLY)
     if resp.status_code >= 400:
         raise _CenterError(DOWN_REPLY)
     data = _json_body(resp)
-    token = str((data or {}).get("device_token") or "")
+    token = str(data.get("client_token") or "")
     if not token:
         raise _CenterError(DOWN_REPLY)
-    link["device_token"] = token
-    link["client_kind"] = _client_kind()
+    link["client_token"] = token
+    link["client_kind"] = CLIENT_KIND
+    link["expires_at"] = str(data.get("expires_at") or "")
+    link["center_id"] = str(data.get("center_id") or body["center_id"])
     _save_link(link)
     log.info(
         "agentcenter_enrolled",
         extra={
             "backend": "agentcenter",
-            "run_id": settings.agentcenter_device_id or "ox-steward",
-            "client_kind": _client_kind(),
+            "run_id": _client_id(),
+            "client_kind": CLIENT_KIND,
         },
     )
     return token
@@ -283,13 +317,12 @@ async def _turn(
     body = {
         "text": text,
         "workspace_slug": settings.agentcenter_workspace or "cyber",
-        "channel": _channel(),
         "pending": pending if isinstance(pending, dict) else None,
         "session_id": conversation_id,
         "confirmation_id": confirmation_id,
         "last_href": last_href,
     }
-    resp = await _post("/api/super-ai/device/turn", body, token=token)
+    resp = await _post("/api/super-ai/client/turn", body, token=token)
     if resp.status_code == 401:
         raise _AuthExpired()
     if resp.status_code >= 400:
@@ -299,7 +332,7 @@ async def _turn(
 
 
 async def _task(token: str, task_id: str) -> dict:
-    url = f"{_root()}/api/super-ai/device/tasks/{task_id}"
+    url = f"{_root()}/api/super-ai/client/tasks/{task_id}"
     try:
         async with httpx.AsyncClient(timeout=settings.agentcenter_timeout_sec or 30) as client:
             resp = await client.get(url, headers=_headers(token))
@@ -326,8 +359,16 @@ def _root() -> str:
 def _headers(token: str = "") -> dict[str, str]:
     headers = {"Content-Type": "application/json"}
     if token:
-        headers["X-Device-Token"] = token
+        headers["X-Client-Token"] = token
     return headers
+
+
+async def _get(path: str) -> httpx.Response:
+    try:
+        async with httpx.AsyncClient(timeout=settings.agentcenter_timeout_sec or 30) as client:
+            return await client.get(_root() + path)
+    except Exception as exc:
+        raise _CenterError(DOWN_REPLY) from exc
 
 
 async def _post(path: str, body: dict, token: str = "") -> httpx.Response:

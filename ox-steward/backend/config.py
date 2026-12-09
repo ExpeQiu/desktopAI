@@ -87,6 +87,7 @@ class Settings(BaseSettings):
 
     agentcenter_url: str = "http://127.0.0.1:8013"
     agentcenter_enroll_token: str = ""
+    agentcenter_center_id: str = ""
     agentcenter_device_id: str = "ox-steward"
     agentcenter_device_name: str = "桌面小牛"
     agentcenter_workspace: str = "cyber"
