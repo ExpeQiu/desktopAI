@@ -142,20 +142,22 @@ function stopBackend() {
 }
 
 function pinLevel() {
-  // screen-saver 高于 macOS 输入法候选框；打字时降到 floating，组字时先关掉置顶
-  if (imeComposing) return null;
-  return panelOpen ? "floating" : "screen-saver";
+  // 桌面挂件层：高于桌面图标，低于普通应用窗口
+  if (!alwaysOnTop) return null;
+  return "desktop";
 }
 
 function pin() {
   if (!win || win.isDestroyed()) return;
   const level = pinLevel();
-  if (!alwaysOnTop || !level) {
+  if (!level) {
     win.setAlwaysOnTop(false);
+    win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: false });
     return;
   }
-  win.setAlwaysOnTop(true, level, 1);
-  win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
+  // NSNormalWindowLevel 为 0；-1 高于桌面，低于其他应用
+  win.setAlwaysOnTop(true, "normal", -1);
+  win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: false });
 }
 
 function createWindow() {
@@ -171,7 +173,7 @@ function createWindow() {
     frame: false,
     transparent: true,
     backgroundColor: "#00000000",
-    alwaysOnTop: true,
+    alwaysOnTop: false,
     hasShadow: false,
     skipTaskbar: true,
     resizable: false,
@@ -181,7 +183,6 @@ function createWindow() {
     focusable: false,
     acceptFirstMouse: true,
     roundedCorners: false,
-    type: process.platform === "darwin" ? "panel" : undefined,
     webPreferences: {
       preload: path.join(__dirname, "preload.js"),
       contextIsolation: true,
@@ -225,7 +226,7 @@ function createMaintainWindow() {
     transparent: false,
     hasShadow: true,
     show: false,
-    alwaysOnTop: true,
+    alwaysOnTop: false,
     skipTaskbar: false,
     focusable: true,
     webPreferences: {
@@ -234,7 +235,7 @@ function createMaintainWindow() {
       nodeIntegration: false,
     },
   });
-  maintainWin.setAlwaysOnTop(true, "floating");
+  maintainWin.setAlwaysOnTop(false);
   maintainWin.setIgnoreMouseEvents(false);
   maintainWin.center();
   maintainWin.once("ready-to-show", () => {

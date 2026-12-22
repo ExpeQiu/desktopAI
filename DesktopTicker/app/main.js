@@ -49,7 +49,8 @@ function dockBounds(preferredWidth = DOCK_WIDTH) {
 
 function pinDock(window) {
   if (!window || window.isDestroyed()) return
-  window.setAlwaysOnTop(true, 'floating')
+  // NSNormalWindowLevel 为 0；-1 高于桌面图标，低于其他应用窗口
+  window.setAlwaysOnTop(true, 'normal', -1)
   window.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: false })
 }
 
@@ -67,7 +68,7 @@ function createWindow() {
   mainWindow = new BrowserWindow({
     x: bounds.x, y: bounds.y, width: bounds.width, height: bounds.height,
     minWidth: DOCK_MIN_WIDTH, maxWidth: bounds.maxWidth, minHeight: 640,
-    frame: false, alwaysOnTop: true, resizable: true, maximizable: false, fullscreenable: false,
+    frame: false, alwaysOnTop: false, resizable: true, maximizable: false, fullscreenable: false,
     title: 'DesktopTicker · 桌面小牛', backgroundColor: '#eef2f1',
     webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false }
   })
@@ -76,6 +77,7 @@ function createWindow() {
   mainWindow.webContents.on('did-finish-load', () => {
     const current = mainWindow.getBounds()
     console.log(`dock ${current.x},${current.y} ${current.width}x${current.height}`)
+    pinDock(mainWindow)
   })
   mainWindow.on('moved', () => {
     if (!mainWindow || mainWindow.isDestroyed()) return

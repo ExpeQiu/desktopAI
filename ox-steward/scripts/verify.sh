@@ -211,10 +211,10 @@ echo "$overlay" | grep -q 'data-action="pose"' && fail "右键仍含姿态动作
 echo "$overlay" | grep -q '打开对话' && fail "右键仍含打开对话"
 pass "右键仅维护面板与退出"
 
-grep -q 'panelOpen ? "floating"' "$ROOT/overlay/main.js" || fail "打开面板未把置顶降到 floating"
+grep -q 'setAlwaysOnTop(true, "normal", -1)' "$ROOT/overlay/main.js" || fail "悬浮层未落到桌面之上、应用之下"
 grep -q 'set-ime-composing' "$ROOT/overlay/main.js" || fail "缺少组字时关闭置顶"
 grep -q 'setImeComposing' "$ROOT/overlay/preload.js" || fail "preload 未暴露输入法组字"
-pass "输入法候选框层级"
+pass "桌面层级与输入法组字"
 
 PYTHONPATH="$ROOT" "$ROOT/.venv/bin/python" -m pytest "$ROOT/tests/test_maintain.py" "$ROOT/tests/test_scenes.py" "$ROOT/tests/test_cues.py" "$ROOT/tests/test_head.py" "$ROOT/tests/test_openclaw.py" "$ROOT/tests/test_recurring.py" "$ROOT/tests/test_journal.py" "$ROOT/tests/test_store.py" -q || fail "pytest 未通过"
 pass "pytest"
