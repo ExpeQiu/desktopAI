@@ -1,0 +1,27 @@
+# dependencies
+node_modules/
+.venv/
+venv/
+
+# python
+__pycache__/
+*.py[cod]
+.pytest_cache/
+
+# env / secrets
+.env
+.env.*
+!.env.example
+
+# logs / runtime
+logs/
+*.log
+.run/
+
+# macOS
+.DS_Store
+._*
+
+# build
+dist/
+build/
