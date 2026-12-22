@@ -6,7 +6,7 @@ from backend.plugins import journal
 
 EXPECTED_DEFAULT = (
     Path.home()
-    / "Library/Mobile Documents/iCloud~md~obsidian/Documents/expe/myKW/everyday"
+    / "Library/Mobile Documents/iCloud~md~obsidian/Documents/expe/myKW/1.Everyday"
 )
 
 
@@ -15,7 +15,7 @@ def _use_tmp(tmp_path, monkeypatch):
     monkeypatch.setattr(settings, "journal_fallback_dir", str(tmp_path / "diary"))
 
 
-def test_default_vault_is_mykw_everyday():
+def test_default_vault_is_mykw_1_everyday():
     assert journal.DEFAULT_VAULT == EXPECTED_DEFAULT
 
 

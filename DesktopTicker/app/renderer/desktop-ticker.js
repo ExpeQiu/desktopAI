@@ -210,10 +210,10 @@ function renderJournalLabel(note) {
   if (!journalLabel) return
   const fileName = `${(note && note.date) || todayIso()}.md`
   if (!note) {
-    journalLabel.textContent = `Obsidian · everyday/${fileName}`
+    journalLabel.textContent = `Obsidian · 1.Everyday/${fileName}`
     return
   }
-  const folder = String(note.path || '').split('/').filter(Boolean).slice(-2, -1)[0] || 'everyday'
+  const folder = String(note.path || '').split('/').filter(Boolean).slice(-2, -1)[0] || '1.Everyday'
   journalLabel.textContent = `${note.storage_label || 'Obsidian'} · ${folder}/${fileName}`
 }
 

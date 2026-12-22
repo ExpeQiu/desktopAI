@@ -12,7 +12,7 @@ log = get_logger("ox-steward.journal")
 
 DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 DEFAULT_VAULT = Path.home() / (
-    "Library/Mobile Documents/iCloud~md~obsidian/Documents/expe/myKW/everyday"
+    "Library/Mobile Documents/iCloud~md~obsidian/Documents/expe/myKW/1.Everyday"
 )
 
 
