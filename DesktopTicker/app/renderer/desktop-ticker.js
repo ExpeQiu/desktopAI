@@ -1,7 +1,9 @@
 const WEEKDAYS = ['一', '二', '三', '四', '五', '六', '日']
 const WEEKDAY_EN = ['SUNDAY', 'MONDAY', 'TUESDAY', 'WEDNESDAY', 'THURSDAY', 'FRIDAY', 'SATURDAY']
-const API = 'http://127.0.0.1:8765/api/v1'
+const API_PORT = Number(window.desktopTicker?.port || new URLSearchParams(location.search).get('port') || 8765)
+const API = `http://127.0.0.1:${API_PORT}/api/v1`
 const READ_MESSAGE_KEY = 'desktopticker.readMessageIds'
+const BUBBLE_DONE_KEY = 'desktopticker.completedBubbles'
 const INBOX_MESSAGES = [
   { id: 'demo-daily-report', time: '09:30', content: '日报可以开始整理了' },
   { id: 'demo-plugin-review', time: '11:00', content: '桌面插件方案等你复盘' },
@@ -14,6 +16,7 @@ const state = {
   view: 'week',
   selected: '',
   today: '',
+  clockHour: null,
   reminders: [],
   recurring: [],
   readMessageIds: []
@@ -29,6 +32,7 @@ const kernelClient = {
   getReminders() { return this.request('/reminders') },
   getRecurring() { return this.request('/recurring') },
   addReminder(payload) { return this.request('/reminders', { method: 'POST', body: JSON.stringify(payload) }) },
+  addRecurring(payload) { return this.request('/recurring', { method: 'POST', body: JSON.stringify(payload) }) },
   completeReminder(id) { return this.request(`/reminders/${id}/complete`, { method: 'POST' }) },
   getJournal(date) { return this.request(`/journal?date=${date}`) },
   saveJournal(date, content) { return this.request('/journal', { method: 'PUT', body: JSON.stringify({ date, content }) }) },
@@ -100,6 +104,40 @@ function showToast(message) {
 function setBubble(title, copy) {
   $('#bubble-title').textContent = title
   $('#bubble-copy').textContent = copy
+}
+
+function bubbleCycleKey(id) {
+  return `${id || 'daily-report'}:${todayIso()}`
+}
+
+function loadCompletedBubbles() {
+  try {
+    const raw = JSON.parse(localStorage.getItem(BUBBLE_DONE_KEY) || '[]')
+    return Array.isArray(raw) ? raw.filter(key => typeof key === 'string') : []
+  } catch {
+    return []
+  }
+}
+
+function saveCompletedBubbles(keys) {
+  localStorage.setItem(BUBBLE_DONE_KEY, JSON.stringify(keys))
+}
+
+function applyBubbleCycle() {
+  const bubble = $('#butler-bubble')
+  if (!bubble) return
+  const done = loadCompletedBubbles().includes(bubbleCycleKey(bubble.dataset.bubbleId))
+  bubble.style.display = done ? 'none' : ''
+}
+
+function completeBubble() {
+  const bubble = $('#butler-bubble')
+  if (!bubble) return
+  const key = bubbleCycleKey(bubble.dataset.bubbleId)
+  const keys = loadCompletedBubbles()
+  if (!keys.includes(key)) saveCompletedBubbles([...keys, key])
+  bubble.style.display = 'none'
+  showToast('本周期已完成')
 }
 function openChat() {
   const modal = $('#chat-modal')
@@ -223,61 +261,213 @@ function eventHour(event) {
   return { hour: Number(match[1]), minute: Number(match[2]) }
 }
 
-function timelineHours(iso) {
-  const hours = sparseEventsOn(iso).map(eventHour).filter(Boolean).map(item => item.hour)
-  let start = 8
-  let end = 21
-  hours.forEach(hour => {
-    start = Math.min(start, hour)
-    end = Math.max(end, hour)
+const CLOCK_COLORS = ['#f4b6c2', '#ffe08a', '#b7e0b0', '#b9d7f0', '#e2c6f0']
+const CLOCK_CX = 180
+const CLOCK_CY = 164
+const CLOCK_OUTER = 128
+const CLOCK_INNER = 90
+const CLOCK_ORBIT = [
+  { boxX: 10, boxY: 286, anchor: 128 },
+  { boxX: 272, boxY: 286, anchor: 52 },
+  { boxX: 10, boxY: 8, anchor: 232 },
+  { boxX: 272, boxY: 8, anchor: 308 }
+]
+
+function hourAngle(hour, minute = 0) {
+  return -90 - ((hour + minute / 60) - 12) * 15
+}
+
+function polar(cx, cy, radius, deg) {
+  const rad = deg * Math.PI / 180
+  return [cx + radius * Math.cos(rad), cy + radius * Math.sin(rad)]
+}
+
+function annularSector(startDeg, endDeg) {
+  const [x1, y1] = polar(CLOCK_CX, CLOCK_CY, CLOCK_OUTER, startDeg)
+  const [x2, y2] = polar(CLOCK_CX, CLOCK_CY, CLOCK_OUTER, endDeg)
+  const [x3, y3] = polar(CLOCK_CX, CLOCK_CY, CLOCK_INNER, endDeg)
+  const [x4, y4] = polar(CLOCK_CX, CLOCK_CY, CLOCK_INNER, startDeg)
+  return `M ${x1} ${y1} A ${CLOCK_OUTER} ${CLOCK_OUTER} 0 0 0 ${x2} ${y2} L ${x3} ${y3} A ${CLOCK_INNER} ${CLOCK_INNER} 0 0 1 ${x4} ${y4} Z`
+}
+
+function occupiedHours(events) {
+  const hours = new Set()
+  events.forEach(event => {
+    const clock = eventHour(event)
+    if (clock) hours.add(clock.hour)
   })
+  return hours
+}
+
+function defaultClockHour(events, iso) {
+  const hours = [...occupiedHours(events)].sort((a, b) => a - b)
+  if (!hours.length) return null
   if (iso === state.today) {
     const nowHour = new Date().getHours()
-    start = Math.min(start, nowHour)
-    end = Math.max(end, nowHour)
+    const upcoming = hours.find(hour => hour >= nowHour)
+    return upcoming ?? hours[0]
   }
-  return { start: Math.max(0, start), end: Math.min(23, end) }
+  return hours[0]
+}
+
+function svgEl(name, attrs = {}) {
+  const node = document.createElementNS('http://www.w3.org/2000/svg', name)
+  Object.entries(attrs).forEach(([key, value]) => node.setAttribute(key, String(value)))
+  return node
+}
+
+function denseSource(event) {
+  return state.recurring.find(item => item.id === event.id) || null
+}
+
+function drawDenseMarks(svg, event) {
+  const source = denseSource(event)
+  if (!source) return
+  const step = source.every === 'half_hour' ? 0.5 : 1
+  const minute = source.every === 'hour' ? source.minute : 0
+  for (let hour = 0; hour < 24; hour += step) {
+    const angle = source.every === 'hour' ? hourAngle(hour, minute) : hourAngle(hour)
+    const [x, y] = polar(CLOCK_CX, CLOCK_CY, CLOCK_OUTER + 5, angle)
+    svg.append(svgEl('circle', { cx: x, cy: y, r: source.every === 'half_hour' ? 1.5 : 1.8, class: 'clock-dense-mark' }))
+  }
+}
+
+function drawDenseCallout(svg, event, index) {
+  const slot = CLOCK_ORBIT[index % CLOCK_ORBIT.length]
+  const [ax, ay] = polar(CLOCK_CX, CLOCK_CY, CLOCK_OUTER + 8, slot.anchor)
+  const [ox, oy] = polar(CLOCK_CX, CLOCK_CY, CLOCK_OUTER + 30, slot.anchor)
+  const boxW = 78
+  const boxH = 34
+  const fromX = slot.boxX < CLOCK_CX ? slot.boxX + boxW : slot.boxX
+  const fromY = slot.boxY + boxH / 2
+  const group = svgEl('g', {
+    class: 'clock-orbit',
+    'data-action': 'clock-dense',
+    'data-title': event.title,
+    'data-note': event.note
+  })
+  group.append(svgEl('polyline', {
+    points: `${ax},${ay} ${ox},${oy} ${fromX},${fromY}`,
+    class: 'clock-callout-line'
+  }))
+  group.append(svgEl('rect', { x: slot.boxX, y: slot.boxY, width: boxW, height: boxH, rx: 4, class: 'clock-orbit-box' }))
+  const title = svgEl('text', { x: slot.boxX + boxW / 2, y: slot.boxY + 14, class: 'clock-orbit-title' })
+  title.textContent = event.title
+  const note = svgEl('text', { x: slot.boxX + boxW / 2, y: slot.boxY + 26, class: 'clock-orbit-note' })
+  note.textContent = event.note
+  group.append(title, note)
+  svg.append(group)
+}
+
+function clockEventColor(event) {
+  const hour = eventHour(event)?.hour ?? 0
+  return CLOCK_COLORS[hour % CLOCK_COLORS.length]
+}
+
+function createClockHubItem(event) {
+  const article = document.createElement('article')
+  article.className = `schedule-item clock-hub-item${event.kind === 'recurring' ? ' is-recurring' : ''}${state.clockHour != null && eventHour(event)?.hour === state.clockHour ? ' is-next' : ''}`
+  const main = document.createElement('button')
+  main.type = 'button'
+  main.className = 'schedule-main'
+  main.dataset.action = 'schedule-item'
+  main.innerHTML = '<span class="schedule-time"></span><span><strong></strong><small></small></span>'
+  main.querySelector('.schedule-time').textContent = event.time
+  main.querySelector('strong').textContent = event.title
+  main.querySelector('small').textContent = event.note
+  article.append(main)
+  if (event.kind === 'once') {
+    const done = document.createElement('button')
+    done.type = 'button'
+    done.className = 'schedule-complete'
+    done.dataset.action = 'complete-schedule'
+    done.dataset.id = event.id
+    done.textContent = '完成'
+    article.append(done)
+  }
+  return article
+}
+
+function renderClockHub(events) {
+  const panel = document.createElement('div')
+  panel.className = 'clock-hub-panel'
+  const meta = document.createElement('div')
+  meta.className = 'clock-hub-meta'
+  const now = new Date()
+  meta.innerHTML = '<span></span><strong></strong>'
+  meta.querySelector('span').textContent = state.selected === state.today ? '现在' : '当日'
+  meta.querySelector('strong').textContent = state.selected === state.today ? `${pad(now.getHours())}:${pad(now.getMinutes())}` : `${events.length} 项`
+  panel.append(meta)
+  if (!events.length) {
+    const empty = document.createElement('p')
+    empty.className = 'clock-hub-empty'
+    empty.textContent = state.selected === state.today ? '今天暂无提醒' : '这一天还没有安排'
+    panel.append(empty)
+    return panel
+  }
+  events.forEach(event => panel.append(createClockHubItem(event)))
+  return panel
+}
+
+function renderDayClock(root, timed) {
+  const hours = occupiedHours(timed)
+  if (state.clockHour == null) state.clockHour = defaultClockHour(timed, state.selected)
+
+  const stage = document.createElement('div')
+  stage.className = 'day-clock'
+  const svg = svgEl('svg', { viewBox: '0 0 360 328', role: 'img', 'aria-label': '24小时日程环' })
+
+  for (let hour = 0; hour < 24; hour += 1) {
+    const start = hourAngle(hour)
+    const end = hourAngle(hour + 1)
+    const filled = hours.has(hour)
+    const wedge = svgEl('path', {
+      d: annularSector(start, end),
+      class: `clock-wedge${filled ? ' is-busy' : ''}${state.clockHour === hour ? ' is-active' : ''}`,
+      fill: filled ? CLOCK_COLORS[hour % CLOCK_COLORS.length] : '#fffdf8',
+      'data-action': 'clock-hour',
+      'data-hour': hour
+    })
+    wedge.setAttribute('aria-label', `${pad(hour)}:00${filled ? ' 有安排' : ''}`)
+    svg.append(wedge)
+  }
+
+  const hubEvent = timed.find(event => eventHour(event)?.hour === state.clockHour) || timed[0]
+  const hubColor = hubEvent ? clockEventColor(hubEvent) : '#fffdf8'
+  svg.append(svgEl('circle', { cx: CLOCK_CX, cy: CLOCK_CY, r: CLOCK_INNER - 1, class: 'clock-hub-fill', fill: hubColor }))
+  svg.append(svgEl('circle', { cx: CLOCK_CX, cy: CLOCK_CY, r: CLOCK_OUTER, class: 'clock-ring' }))
+  svg.append(svgEl('circle', { cx: CLOCK_CX, cy: CLOCK_CY, r: CLOCK_INNER, class: 'clock-ring' }))
+
+  for (let hour = 0; hour < 24; hour += 1) {
+    const angle = hourAngle(hour)
+    const [x1, y1] = polar(CLOCK_CX, CLOCK_CY, CLOCK_INNER, angle)
+    const [x2, y2] = polar(CLOCK_CX, CLOCK_CY, CLOCK_OUTER, angle)
+    svg.append(svgEl('line', { x1, y1, x2, y2, class: 'clock-tick' }))
+    const [lx, ly] = polar(CLOCK_CX, CLOCK_CY, CLOCK_OUTER + 16, angle)
+    const label = svgEl('text', { x: lx, y: ly, class: `clock-hour${hour % 6 === 0 ? ' is-major' : ''}` })
+    label.textContent = String(hour)
+    svg.append(label)
+  }
+
+  const now = new Date()
+  if (state.selected === state.today) {
+    const angle = hourAngle(now.getHours(), now.getMinutes())
+    const [nx1, ny1] = polar(CLOCK_CX, CLOCK_CY, CLOCK_INNER - 4, angle)
+    const [nx2, ny2] = polar(CLOCK_CX, CLOCK_CY, CLOCK_OUTER + 6, angle)
+    svg.append(svgEl('line', { x1: nx1, y1: ny1, x2: nx2, y2: ny2, class: 'clock-now' }))
+    const [dx, dy] = polar(CLOCK_CX, CLOCK_CY, CLOCK_OUTER + 6, angle)
+    svg.append(svgEl('circle', { cx: dx, cy: dy, r: 3.2, class: 'clock-now-dot' }))
+  }
+
+  stage.append(svg, renderClockHub(timed))
+  root.append(stage)
 }
 
 function renderDayTimeline() {
   const root = $('#day-timeline')
   root.innerHTML = ''
-  const dense = denseEventsOn(state.selected)
   const timed = sparseEventsOn(state.selected)
-  if (dense.length) {
-    const band = document.createElement('div')
-    band.className = 'timeline-allday'
-    dense.forEach(event => band.append(createScheduleItem(event, false)))
-    root.append(band)
-  }
-  const { start, end } = timelineHours(state.selected)
-  const now = new Date()
-  const showNow = state.selected === state.today
-  for (let hour = start; hour <= end; hour += 1) {
-    const row = document.createElement('div')
-    row.className = 'timeline-row'
-    const label = document.createElement('span')
-    label.className = 'timeline-hour'
-    label.textContent = `${pad(hour)}:00`
-    const slot = document.createElement('div')
-    slot.className = 'timeline-slot'
-    timed.filter(event => eventHour(event)?.hour === hour).forEach((event, index) => {
-      slot.append(createScheduleItem(event, index === 0 && hour === (timed[0] ? eventHour(timed[0])?.hour : hour)))
-    })
-    if (showNow && now.getHours() === hour) {
-      const marker = document.createElement('div')
-      marker.className = 'timeline-now'
-      marker.style.top = `${Math.round((now.getMinutes() / 60) * 100)}%`
-      marker.innerHTML = `<i></i><span>现在 ${pad(now.getHours())}:${pad(now.getMinutes())}</span>`
-      slot.append(marker)
-      row.classList.add('is-now')
-    }
-    row.append(label, slot)
-    root.append(row)
-  }
-  if (!timed.length && !dense.length) {
-    root.insertAdjacentHTML('beforeend', `<div class="rail-footnote">${state.selected === state.today ? '今天暂无提醒' : '这一天还没有安排'}</div>`)
-  }
+  renderDayClock(root, timed)
 }
 
 function renderCalendar() {
@@ -334,11 +524,32 @@ function renderCalendar() {
     button.type = 'button'
     button.className = 'cal-day'
     button.dataset.date = iso
-    button.textContent = String(parseYmd(iso).getDate())
+    const num = document.createElement('span')
+    num.className = 'cal-day-num'
+    num.textContent = String(parseYmd(iso).getDate())
+    button.append(num)
+    const dayEvents = sparseEventsOn(iso)
+    if (dayEvents.length) {
+      const list = document.createElement('span')
+      list.className = 'cal-day-events'
+      dayEvents.slice(0, 2).forEach(event => {
+        const chip = document.createElement('i')
+        chip.className = `cal-event${event.kind === 'recurring' ? ' is-recurring' : ''}`
+        chip.textContent = event.title
+        list.append(chip)
+      })
+      if (dayEvents.length > 2) {
+        const more = document.createElement('i')
+        more.className = 'cal-event is-more'
+        more.textContent = `+${dayEvents.length - 2}`
+        list.append(more)
+      }
+      button.append(list)
+      button.classList.add('has-event')
+    }
     if (iso.slice(0, 7) !== month) button.classList.add('muted')
     if (iso === state.today) button.classList.add('today')
     if (iso === state.selected) button.classList.add('is-selected')
-    if (sparseEventsOn(iso).length) button.classList.add('has-event')
     grid.append(button)
   })
 }
@@ -385,24 +596,12 @@ function renderScheduleList() {
 
   if (state.view === 'week') {
     const dates = visibleDates()
-    const dense = denseEventsOn(state.selected)
-    const sparseTotal = dates.reduce((sum, iso) => sum + sparseEventsOn(iso).length, 0)
-    const total = sparseTotal + dense.length
+    const total = dates.reduce((sum, iso) => sum + sparseEventsOn(iso).length, 0)
     label.textContent = '本周安排'
     count.textContent = `${total} 项`
     if (!total) {
       items.innerHTML = '<div class="rail-footnote">这周还没有安排</div>'
       return
-    }
-    if (dense.length) {
-      const group = document.createElement('div')
-      group.className = 'schedule-group'
-      const heading = document.createElement('div')
-      heading.className = 'schedule-group-title'
-      heading.textContent = '本周周期提醒'
-      group.append(heading)
-      dense.forEach(event => group.append(createScheduleItem(event, false)))
-      items.append(group)
     }
     dates.forEach(iso => {
       const dayEvents = sparseEventsOn(iso)
@@ -421,7 +620,7 @@ function renderScheduleList() {
     return
   }
 
-  const dayEvents = eventsOn(state.selected)
+  const dayEvents = sparseEventsOn(state.selected)
   if (state.view === 'month') {
     const monthTotal = visibleDates().reduce((sum, iso) => sum + sparseEventsOn(iso).length, 0)
     label.textContent = `${formatShort(state.selected)} 安排 · 本月 ${monthTotal} 项`
@@ -453,6 +652,7 @@ function setView(view) {
 
 function selectDate(iso) {
   state.selected = iso
+  state.clockHour = null
   renderSchedule()
 }
 
@@ -460,7 +660,36 @@ function shiftPeriod(direction) {
   if (state.view === 'day') state.selected = addDays(state.selected, direction)
   else if (state.view === 'week') state.selected = addDays(state.selected, direction * 7)
   else state.selected = addMonths(state.selected, direction)
+  state.clockHour = null
   renderSchedule()
+}
+
+function composerEvery() {
+  return $('#schedule-every')?.value || 'once'
+}
+
+function syncComposerCycle() {
+  const every = composerEvery()
+  const dateWrap = $('#schedule-date-wrap')
+  const timeWrap = $('#schedule-time-wrap')
+  const hint = $('#schedule-cycle-hint')
+  const dateInput = $('#schedule-date')
+  const timeInput = $('#schedule-time')
+  const needsDate = every === 'once' || every === 'week'
+  const needsTime = every !== 'half_hour'
+  dateWrap.hidden = !needsDate
+  timeWrap.hidden = !needsTime
+  dateInput.required = needsDate
+  timeInput.required = needsTime
+  dateWrap.childNodes[0].textContent = every === 'week' ? '日期（决定星期）' : '日期'
+  const hints = {
+    day: '每天按所选时间出现在日程里，并按时提醒。',
+    week: `每周${WEEKDAYS[mondayIndex($('#schedule-date').value || state.selected)]}按所选时间提醒。`,
+    hour: '每小时按所选分钟提醒。',
+    half_hour: '整点与半点提醒。'
+  }
+  hint.hidden = every === 'once'
+  hint.textContent = hints[every] || ''
 }
 
 function openComposer() {
@@ -468,8 +697,10 @@ function openComposer() {
   form.hidden = false
   $('#schedule-title').value = ''
   $('#schedule-note').value = ''
+  $('#schedule-every').value = 'once'
   $('#schedule-date').value = state.selected
   $('#schedule-time').value = nextHourTime()
+  syncComposerCycle()
   $('#schedule-title').focus()
 }
 
@@ -535,20 +766,45 @@ async function refreshSchedule() {
   renderSchedule()
 }
 
+function cycleBubble(every, date, time) {
+  if (every === 'day') return `每天 ${time} 我会按时提醒你。`
+  if (every === 'week') return `每周${WEEKDAYS[mondayIndex(date)]} ${time} 我会按时提醒你。`
+  if (every === 'hour') return `每小时 ${time.slice(3)} 分我会提醒你。`
+  if (every === 'half_hour') return '整点与半点我会提醒你。'
+  return `${date} ${time} 我会按时提醒你。`
+}
+
 async function saveSchedule(event) {
   event.preventDefault()
   const title = $('#schedule-title').value.trim()
   const date = $('#schedule-date').value
   const time = $('#schedule-time').value
   const note = $('#schedule-note').value.trim()
-  if (!title || !date || !time) return showToast('请填写标题、日期和时间')
+  const every = composerEvery()
+  if (!title) return showToast('请填写标题')
+  if (every === 'once' && (!date || !time)) return showToast('请填写标题、日期和时间')
+  if (every === 'week' && !date) return showToast('请选择日期')
+  if (every !== 'once' && every !== 'half_hour' && !time) return showToast('请填写时间')
   try {
-    await kernelClient.addReminder({ title, due_at: `${date}T${time}:00`, note })
+    if (every === 'once') {
+      await kernelClient.addReminder({ title, due_at: `${date}T${time}:00`, note })
+    } else {
+      const [hourText, minuteText] = (time || '09:00').split(':')
+      await kernelClient.addRecurring({
+        title,
+        text: note || title,
+        every,
+        hour: every === 'hour' || every === 'half_hour' ? 0 : Number(hourText),
+        minute: every === 'half_hour' ? 0 : Number(minuteText),
+        weekday: mondayIndex(date || state.selected),
+        enabled: true
+      })
+    }
     closeComposer()
-    state.selected = date
+    if (date) state.selected = date
     await refreshSchedule()
-    showToast('安排已写入日程')
-    setBubble(title, `${date} ${time} 我会按时提醒你。`)
+    showToast(every === 'once' ? '安排已写入日程' : '周期安排已写入日程')
+    setBubble(title, cycleBubble(every, date || state.selected, time || nextHourTime()))
   } catch {
     showToast('安排保存失败')
   }
@@ -596,7 +852,9 @@ function escapeHtml(value) {
 }
 
 function formatPrice(value) {
-  return Number(value).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+  const number = Number(value)
+  const digits = Math.abs(number) > 0 && Math.abs(number) < 10 ? 3 : 2
+  return number.toLocaleString('en-US', { minimumFractionDigits: digits, maximumFractionDigits: digits })
 }
 
 function formatSigned(value, digits = 2) {
@@ -619,7 +877,8 @@ function renderQuote(quote) {
   trend.classList.toggle('trend-up', !down)
   trend.classList.toggle('trend-down', down)
   const list = $('#stock-list')
-  const stocks = Array.isArray(quote.stocks) ? quote.stocks.slice(0, 3) : []
+  const stocks = Array.isArray(quote.stocks) ? quote.stocks : []
+  list.classList.toggle('is-holdings', quote.stocks_source === 'stock')
   if (!stocks.length) {
     list.innerHTML = '<div class="stock-empty">暂无个股</div>'
     return
@@ -631,6 +890,19 @@ function renderQuote(quote) {
   }).join('')
 }
 
+async function refreshQuote() {
+  try {
+    const quote = await kernelClient.getQuote()
+    renderQuote(quote)
+    const wait = Math.max(Number(quote.interval_sec) || 5, 5) * 1000
+    window.clearTimeout(refreshQuote.timer)
+    refreshQuote.timer = window.setTimeout(refreshQuote, wait)
+  } catch {
+    window.clearTimeout(refreshQuote.timer)
+    refreshQuote.timer = window.setTimeout(refreshQuote, 8000)
+  }
+}
+
 async function loadDashboard() {
   renderDashboardDate()
   try {
@@ -639,6 +911,9 @@ async function loadDashboard() {
       kernelClient.getJournal(todayIso())
     ])
     renderQuote(quote)
+    const wait = Math.max(Number(quote.interval_sec) || 5, 5) * 1000
+    window.clearTimeout(refreshQuote.timer)
+    refreshQuote.timer = window.setTimeout(refreshQuote, wait)
     $('#journal-editor').value = journal.content || ''
     renderJournalLabel(journal)
   } catch {
@@ -676,11 +951,19 @@ function bindInteractions() {
     if (action === 'water') showToast('喝水提醒已记录')
     if (action === 'bubble-primary') showToast('已完成一项安排')
     if (action === 'dismiss-bubble') $('#butler-bubble').style.display = 'none'
+    if (action === 'complete-bubble') completeBubble()
     if (action === 'add-schedule') openComposer()
     if (action === 'cancel-schedule') closeComposer()
     if (action === 'previous-period') shiftPeriod(-1)
     if (action === 'next-period') shiftPeriod(1)
     if (action === 'jump-today') selectDate(state.today)
+    if (action === 'clock-hour') {
+      state.clockHour = Number(target.dataset.hour)
+      renderSchedule()
+    }
+    if (action === 'clock-dense') {
+      setBubble(target.dataset.title, target.dataset.note)
+    }
     if (action === 'complete-schedule') completeSchedule(target.dataset.id)
     if (action === 'schedule-item') {
       $$('.schedule-item').forEach(item => item.classList.remove('is-next'))
@@ -690,6 +973,8 @@ function bindInteractions() {
     if (action === 'latest-message') markMessageRead(target.dataset.id)
   })
   $('#schedule-composer').addEventListener('submit', saveSchedule)
+  $('#schedule-every').addEventListener('change', syncComposerCycle)
+  $('#schedule-date').addEventListener('change', syncComposerCycle)
   $('#chat-form').addEventListener('submit', event => {
     event.preventDefault()
     const input = $('#chat-input')
@@ -707,6 +992,7 @@ async function init() {
   state.today = todayIso()
   state.selected = state.today
   state.readMessageIds = loadReadMessageIds()
+  applyBubbleCycle()
   bindInteractions()
   renderDashboardDate()
   renderMessages()

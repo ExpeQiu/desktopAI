@@ -100,6 +100,11 @@ class Settings(BaseSettings):
     quote_title: str = "仿真盘(模拟)奖励"
     quote_stocks: str = "sh600519,sz300750,sh600036"
     quote_interval_sec: int = 5
+    # stock：行情卡个股跟随本机 stock 当前持仓；env：只用 QUOTE_STOCKS
+    quote_holdings_source: str = "stock"
+    stock_base_url: str = "http://127.0.0.1:3003"
+    quote_holdings_cache_sec: int = 60
+    quote_stocks_limit: int = 8
 
     journal_vault_dir: str = ""
     journal_fallback_dir: str = ""

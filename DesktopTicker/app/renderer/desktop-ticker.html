@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="theme-color" content="#eef2f1" />
     <title>DesktopTicker · 桌面小牛</title>
-    <link rel="stylesheet" href="./desktop-ticker.css?v=dock10f" />
+    <link rel="stylesheet" href="./desktop-ticker.css?v=bubbledone" />
   </head>
   <body class="dock-mode">
     <div class="app-shell">
@@ -37,10 +37,20 @@
           <form class="schedule-composer" id="schedule-composer" hidden>
             <div class="composer-head"><strong>新增安排</strong><button type="button" class="icon-button" data-action="cancel-schedule" title="取消">×</button></div>
             <label>标题<input id="schedule-title" maxlength="40" placeholder="要记住的事情" required /></label>
+            <label>周期
+              <select id="schedule-every">
+                <option value="once">不重复</option>
+                <option value="day">每天</option>
+                <option value="week">每周</option>
+                <option value="hour">每小时</option>
+                <option value="half_hour">每半小时</option>
+              </select>
+            </label>
             <div class="composer-row">
-              <label>日期<input id="schedule-date" type="date" required /></label>
-              <label>时间<input id="schedule-time" type="time" required /></label>
+              <label id="schedule-date-wrap">日期<input id="schedule-date" type="date" required /></label>
+              <label id="schedule-time-wrap">时间<input id="schedule-time" type="time" required /></label>
             </div>
+            <p class="composer-hint" id="schedule-cycle-hint" hidden></p>
             <label>备注<input id="schedule-note" maxlength="80" placeholder="可选说明" /></label>
             <div class="composer-actions"><button type="button" class="outline-button" data-action="cancel-schedule">取消</button><button type="submit" class="primary-button">保存安排</button></div>
           </form>
@@ -70,10 +80,10 @@
         </section>
       </main>
 
-      <aside class="digital-butler" aria-label="数字管家"><div class="butler-bubble" id="butler-bubble"><span class="bubble-kicker">数字管家 · 在线</span><strong id="bubble-title">日报可以开始整理了</strong><p id="bubble-copy">我已经把今天的第一项安排放到你的日程里。</p><div class="bubble-actions"><button data-action="bubble-primary">现在开始</button><button class="bubble-dismiss" data-action="dismiss-bubble">稍后</button></div></div><button class="butler-figure" type="button" data-action="chat" aria-label="问问数字管家"><img src="./assets/digital-human.png" alt="数字管家" /></button></aside>
+      <aside class="digital-butler" aria-label="数字管家"><div class="butler-bubble" id="butler-bubble" data-bubble-id="daily-report"><span class="bubble-kicker">数字管家 · 在线</span><strong id="bubble-title">日报可以开始整理了</strong><p id="bubble-copy">我已经把今天的第一项安排放到你的日程里。</p><div class="bubble-actions"><button data-action="bubble-primary">现在开始</button><button class="bubble-dismiss" data-action="dismiss-bubble">稍后</button><button class="bubble-done" data-action="complete-bubble">完成</button></div></div><button class="butler-figure" type="button" data-action="chat" aria-label="问问数字管家"><img src="./assets/digital-human.png" alt="数字管家" /></button></aside>
       <div class="toast" id="toast" role="status"></div>
       <div class="chat-modal" id="chat-modal" aria-hidden="true"><div class="chat-panel"><div class="chat-head"><div><span class="eyebrow">DIGITAL BUTLER</span><h2>问问数字管家</h2></div><button class="icon-button" data-action="close-chat">×</button></div><div class="chat-thread" id="chat-thread"><div class="chat-message assistant">我在这里。告诉我你想记住什么，或者下一步想做什么。</div></div><form class="chat-form" id="chat-form"><input id="chat-input" placeholder="输入一句话…" autocomplete="off" /><button class="primary-button">发送</button></form></div></div>
     </div>
-    <script src="./desktop-ticker.js?v=everyday2"></script>
+    <script src="./desktop-ticker.js?v=bubbledone"></script>
   </body>
 </html>

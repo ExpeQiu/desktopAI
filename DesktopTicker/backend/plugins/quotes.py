@@ -7,6 +7,7 @@ import httpx
 
 from backend.config import settings
 from backend.logger import get_logger
+from backend.plugins.stock_holdings import load_stock_holdings
 
 log = get_logger("ox-steward.quotes")
 CST = timezone(timedelta(hours=8))
@@ -43,21 +44,60 @@ def _normalize_symbol(symbol: str) -> str:
     raw = symbol.strip().lower()
     if raw.startswith(("sh", "sz", "bj")):
         return raw
-    if raw.startswith(("6", "9", "000")):
-        return f"sh{raw}"
-    return f"sz{raw}"
+    digits = "".join(ch for ch in raw if ch.isdigit())
+    code = digits or raw
+    # 沪市股票 6、沪市基金/ETF 5、沪市 B 股 9；深市 0/1/2/3；其余按深市处理
+    if code.startswith(("6", "5", "9")):
+        return f"sh{code}"
+    if code.startswith(("8", "4")):
+        return f"bj{code}"
+    return f"sz{code}"
 
 
-def _stock_symbols() -> list[str]:
+def _stock_limit() -> int:
+    return max(int(settings.quote_stocks_limit or 8), 1)
+
+
+def _configured_stocks() -> list[dict[str, str]]:
     raw = (settings.quote_stocks or "").strip()
     if not raw:
         return []
-    symbols: list[str] = []
+    stocks: list[dict[str, str]] = []
     for item in raw.split(","):
         code = item.strip()
-        if code:
-            symbols.append(_normalize_symbol(code))
-    return symbols[:3]
+        if not code:
+            continue
+        symbol = _normalize_symbol(code)
+        stocks.append({"symbol": symbol, "name": symbol, "code": code})
+        if len(stocks) >= _stock_limit():
+            break
+    return stocks
+
+
+async def _resolve_stocks() -> tuple[list[dict[str, str]], str]:
+    source = (settings.quote_holdings_source or "stock").strip().lower()
+    if source == "stock":
+        try:
+            holdings = await load_stock_holdings()
+            stocks = []
+            for item in holdings[: _stock_limit()]:
+                symbol = _normalize_symbol(item["code"])
+                stocks.append(
+                    {
+                        "symbol": symbol,
+                        "name": item.get("name") or symbol,
+                        "code": item["code"],
+                    }
+                )
+            if stocks:
+                return stocks, "stock"
+            log.warning("holdings_empty_fallback_env", extra={"skill_name": "quote"})
+        except Exception as exc:
+            log.warning(
+                "holdings_fallback_env",
+                extra={"skill_name": "quote", "symbol": exc.__class__.__name__},
+            )
+    return _configured_stocks(), "env"
 
 
 def _parse_tencent_payload(text: str, fallback_symbol: str) -> dict[str, Any]:
@@ -112,62 +152,71 @@ async def fetch_tencent_many(symbols: list[str]) -> list[dict[str, Any]]:
     return quotes
 
 
-def _mock_stocks(symbols: list[str]) -> list[dict[str, Any]]:
+def _mock_stocks(stocks: list[dict[str, str]]) -> list[dict[str, Any]]:
     by_symbol = {item["symbol"]: dict(item) for item in MOCK_STOCKS}
-    stocks = []
-    for index, symbol in enumerate(symbols):
-        item = by_symbol.get(symbol) or dict(MOCK_STOCKS[index % len(MOCK_STOCKS)])
-        item["symbol"] = symbol
-        stocks.append(item)
-    return stocks
+    rows = []
+    for index, stock in enumerate(stocks):
+        item = by_symbol.get(stock["symbol"]) or dict(MOCK_STOCKS[index % len(MOCK_STOCKS)])
+        item["symbol"] = stock["symbol"]
+        item["name"] = stock.get("name") or item.get("name") or stock["symbol"]
+        rows.append(item)
+    return rows
 
 
-async def _load_stocks(symbols: list[str], live: bool) -> list[dict[str, Any]]:
-    if not symbols:
+def _live_quotes_enabled() -> bool:
+    return (settings.quote_source or "mock").strip().lower() != "mock"
+
+
+async def _load_stocks(stocks: list[dict[str, str]], live: bool) -> list[dict[str, Any]]:
+    if not stocks:
         return []
+    names = {item["symbol"]: item.get("name") or item["symbol"] for item in stocks}
+    symbols = [item["symbol"] for item in stocks]
     if not live:
-        return _mock_stocks(symbols)
+        return _mock_stocks(stocks)
     try:
         quotes = await fetch_tencent_many(symbols)
         by_symbol = {item["symbol"]: item for item in quotes}
-        stocks = []
+        rows = []
         for symbol in symbols:
             quote = by_symbol.get(symbol)
             if quote:
-                stocks.append(
+                rows.append(
                     {
                         "symbol": quote["symbol"],
-                        "name": quote["name"],
+                        "name": names.get(symbol) or quote["name"],
                         "price": quote["price"],
                         "change": quote["change"],
                         "change_pct": quote["change_pct"],
                     }
                 )
-        return stocks or _mock_stocks(symbols)
+        return rows or _mock_stocks(stocks)
     except Exception as exc:
         log.warning("stock_fallback_mock", extra={"symbol": ",".join(symbols), "skill_name": "quote"})
-        stocks = _mock_stocks(symbols)
-        for item in stocks:
+        rows = _mock_stocks(stocks)
+        for item in rows:
             item["source"] = f"mock-fallback:{exc.__class__.__name__}"
-        return stocks
+        return rows
 
 
 async def get_quote(symbol: str | None = None) -> dict[str, Any]:
     symbol = symbol or settings.quote_symbol
-    stock_symbols = _stock_symbols()
-    live = not (settings.ai_mock_mode or settings.quote_source == "mock")
+    stocks, stocks_source = await _resolve_stocks()
+    live = _live_quotes_enabled()
     if not live:
         quote = dict(MOCK_QUOTE)
         quote["title"] = settings.quote_title
         quote["status"] = _market_status()
         quote["interval_sec"] = settings.quote_interval_sec
-        quote["stocks"] = await _load_stocks(stock_symbols, live=False)
+        quote["stocks"] = await _load_stocks(stocks, live=False)
+        quote["stocks_source"] = stocks_source
         log.info("quote_mock", extra={"symbol": quote["symbol"], "skill_name": "quote"})
         return quote
     try:
         quote = await fetch_tencent(symbol)
         quote["interval_sec"] = settings.quote_interval_sec
-        quote["stocks"] = await _load_stocks(stock_symbols, live=True)
+        quote["stocks"] = await _load_stocks(stocks, live=True)
+        quote["stocks_source"] = stocks_source
         log.info("quote_live", extra={"symbol": quote["symbol"], "skill_name": "quote"})
         return quote
     except Exception as exc:
@@ -177,5 +226,6 @@ async def get_quote(symbol: str | None = None) -> dict[str, Any]:
         quote["status"] = _market_status()
         quote["source"] = f"mock-fallback:{exc.__class__.__name__}"
         quote["interval_sec"] = settings.quote_interval_sec
-        quote["stocks"] = await _load_stocks(stock_symbols, live=False)
+        quote["stocks"] = await _load_stocks(stocks, live=False)
+        quote["stocks_source"] = stocks_source
         return quote
