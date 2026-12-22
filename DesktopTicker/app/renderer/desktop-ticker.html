@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#eef2f1" />
+    <title>DesktopTicker · 桌面小牛</title>
+    <link rel="stylesheet" href="./desktop-ticker.css?v=dock10f" />
+  </head>
+  <body class="dock-mode">
+    <div class="app-shell">
+      <header class="app-header">
+        <div class="brand-lockup">
+          <div class="brand-mark">牛</div>
+          <div><div class="brand-name">桌面小牛</div><div class="brand-subtitle">DesktopTicker · 数字管家工作台</div></div>
+        </div>
+        <div class="header-actions">
+          <span class="kernel-status"><i></i> 管家在线</span>
+          <button class="icon-button" data-action="chat" title="问管家">⌁</button>
+          <button class="icon-button" data-action="minimize" title="最小化">—</button>
+          <button class="icon-button close-button" data-action="close" title="关闭">×</button>
+        </div>
+      </header>
+
+      <main class="workspace">
+        <aside class="schedule-rail" aria-label="日程区">
+          <div class="rail-heading"><div><span class="eyebrow">SCHEDULE</span><h2>日程</h2></div><button class="round-button" data-action="add-schedule" title="添加日程">＋</button></div>
+          <div class="view-switcher" role="tablist" aria-label="日程视图"><button class="view-tab" data-view="day" role="tab" aria-selected="false">日</button><button class="view-tab is-active" data-view="week" role="tab" aria-selected="true">周</button><button class="view-tab" data-view="month" role="tab" aria-selected="false">月</button></div>
+          <section class="calendar-card" aria-label="日历">
+            <div class="calendar-nav"><button type="button" data-action="previous-period" aria-label="上一段">‹</button><strong id="calendar-title">加载中</strong><button type="button" data-action="next-period" aria-label="下一段">›</button></div>
+            <div class="calendar-weekdays" id="calendar-weekdays"><span>一</span><span>二</span><span>三</span><span>四</span><span>五</span><span>六</span><span>日</span></div>
+            <div class="calendar-grid" id="calendar-grid"></div>
+            <div class="week-strip" id="week-strip" hidden></div>
+            <div class="day-timeline" id="day-timeline" hidden></div>
+            <button type="button" class="today-jump" data-action="jump-today">回到今天</button>
+          </section>
+          <form class="schedule-composer" id="schedule-composer" hidden>
+            <div class="composer-head"><strong>新增安排</strong><button type="button" class="icon-button" data-action="cancel-schedule" title="取消">×</button></div>
+            <label>标题<input id="schedule-title" maxlength="40" placeholder="要记住的事情" required /></label>
+            <div class="composer-row">
+              <label>日期<input id="schedule-date" type="date" required /></label>
+              <label>时间<input id="schedule-time" type="time" required /></label>
+            </div>
+            <label>备注<input id="schedule-note" maxlength="80" placeholder="可选说明" /></label>
+            <div class="composer-actions"><button type="button" class="outline-button" data-action="cancel-schedule">取消</button><button type="submit" class="primary-button">保存安排</button></div>
+          </form>
+          <section class="schedule-list" aria-label="安排列表">
+            <div class="section-label"><span id="schedule-label">今日安排</span><span class="count" id="schedule-count">0 项</span></div>
+            <div id="schedule-items"></div>
+          </section>
+          <div class="rail-footnote">点选日期查看安排，＋ 可写入提醒<br />我会帮你记住并按时告诉你</div>
+        </aside>
+
+        <section class="dashboard" aria-label="今日工作台">
+          <div class="dashboard-topline"><div><span class="eyebrow" id="dashboard-weekday">TODAY</span><h1>今天的工作台 <span id="dashboard-date">-- / --</span></h1></div><button class="butler-call" data-action="chat"><span>✦</span> 问问数字管家</button></div>
+          <section class="bi-section" aria-labelledby="bi-title"><div class="section-heading"><div><span class="eyebrow">BI 展示区</span><h2 id="bi-title">今天的概览</h2></div><span class="section-meta">2 个看板</span></div><div class="bi-grid">
+            <article class="metric-card market-card"><div class="card-kicker">行情 <span class="trend-up" id="market-trend">↗</span></div><div class="market-body"><div class="market-index"><div class="metric-title" id="market-name">仿真盘</div><div class="metric-value" id="market-price">3,930.81</div><div class="metric-change" id="market-change"><span>▼</span> −0.68 · −0.02%</div></div><div class="stock-list" id="stock-list" aria-label="个股"><div class="stock-row"><span class="stock-name">贵州茅台</span><span class="stock-meta"><span class="stock-price">1,688.00</span><span class="stock-change is-up">+0.75%</span></span></div><div class="stock-row"><span class="stock-name">宁德时代</span><span class="stock-meta"><span class="stock-price">210.36</span><span class="stock-change is-down">−0.86%</span></span></div><div class="stock-row"><span class="stock-name">招商银行</span><span class="stock-meta"><span class="stock-price">36.42</span><span class="stock-change is-up">+0.50%</span></span></div></div></div><div class="sparkline"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div></article>
+            <article class="summary-card"><div class="card-kicker">日报 <span class="card-badge">今日</span></div><h3>今天的工作摘要</h3><p><strong>3</strong> 个事项待处理，<strong>1</strong> 条记事等待补充。</p><button class="text-link" data-action="report">查看管家整理 <span>→</span></button></article>
+          </div></section>
+          <section class="task-section" aria-labelledby="task-title"><div class="section-heading"><div><span class="eyebrow">任务区 · OBSIDIAN</span><h2 id="task-title">记录与执行</h2></div><span class="section-meta"><strong id="pending-count">4</strong> 项待处理</span></div>
+            <article class="journal-card"><div class="journal-head"><div><span class="card-kicker">随身 OBSIDIAN</span><h3>今日记事</h3><p id="journal-file-label">Obsidian · everyday</p></div><button class="more-button" data-action="journal-menu">•••</button></div><textarea id="journal-editor" aria-label="今日记事">## 今日重点
+– [ ] 确认桌面插件的首页结构
+– [ ] 记录一个值得继续验证的交互
+
+## 随手记
+今天先把工作台的主路径走通。</textarea><div class="journal-toolbar"><div><button class="tag-button">待办</button><button class="tag-button">重点</button></div><button class="primary-button" data-action="save-journal">保存</button></div></article>
+          </section>
+          <section class="capture-card" aria-label="随手记"><div class="capture-input-wrap"><span class="input-mark">＋</span><input id="quick-note" placeholder="快速写入今天的随手记" /><button data-action="quick-note">写入</button></div><div class="capture-divider"></div><div class="capture-prompt"><div><span class="eyebrow">灵感区 · 随手记</span><h3>把想法先放这里</h3><p id="prompt-copy">零散的想法也值得被记住，之后我会帮你整理成任务。</p></div><button class="outline-button" data-action="inspiration">生成一条提示</button></div></section>
+          <section class="latest-card" aria-label="最新消息"><div class="latest-head"><div><span class="eyebrow">消息提醒区</span><h2>最近消息</h2></div><span class="section-meta"><strong id="message-count">3</strong> 条</span></div><div id="message-list"><div class="message-row is-highlighted" data-action="latest-message" data-id="demo-daily-report"><span class="message-time">09:30</span><span class="message-content">日报可以开始整理了</span><span class="message-arrow">→</span></div><div class="message-row" data-action="latest-message" data-id="demo-plugin-review"><span class="message-time">11:00</span><span class="message-content">桌面插件方案等你复盘</span><span class="message-arrow">→</span></div><div class="message-row" data-action="latest-message" data-id="demo-water"><span class="message-time">现在</span><span class="message-content">喝口水，再继续下一项</span><span class="message-arrow">→</span></div></div></section>
+        </section>
+      </main>
+
+      <aside class="digital-butler" aria-label="数字管家"><div class="butler-bubble" id="butler-bubble"><span class="bubble-kicker">数字管家 · 在线</span><strong id="bubble-title">日报可以开始整理了</strong><p id="bubble-copy">我已经把今天的第一项安排放到你的日程里。</p><div class="bubble-actions"><button data-action="bubble-primary">现在开始</button><button class="bubble-dismiss" data-action="dismiss-bubble">稍后</button></div></div><button class="butler-figure" type="button" data-action="chat" aria-label="问问数字管家"><img src="./assets/digital-human.png" alt="数字管家" /></button></aside>
+      <div class="toast" id="toast" role="status"></div>
+      <div class="chat-modal" id="chat-modal" aria-hidden="true"><div class="chat-panel"><div class="chat-head"><div><span class="eyebrow">DIGITAL BUTLER</span><h2>问问数字管家</h2></div><button class="icon-button" data-action="close-chat">×</button></div><div class="chat-thread" id="chat-thread"><div class="chat-message assistant">我在这里。告诉我你想记住什么，或者下一步想做什么。</div></div><form class="chat-form" id="chat-form"><input id="chat-input" placeholder="输入一句话…" autocomplete="off" /><button class="primary-button">发送</button></form></div></div>
+    </div>
+    <script src="./desktop-ticker.js?v=everyday1"></script>
+  </body>
+</html>

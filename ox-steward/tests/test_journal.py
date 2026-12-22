@@ -1,5 +1,15 @@
+from pathlib import Path
+
 from backend.config import settings
 from backend.plugins import journal
+
+
+def test_default_vault_is_mykw_everyday():
+    expected = (
+        Path.home()
+        / "Library/Mobile Documents/iCloud~md~obsidian/Documents/expe/myKW/everyday"
+    )
+    assert journal.DEFAULT_VAULT == expected
 
 
 def _use_tmp(tmp_path, monkeypatch):

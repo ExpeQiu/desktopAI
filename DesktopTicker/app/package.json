@@ -1,0 +1,9 @@
+{
+  "name": "desktopticker",
+  "version": "0.1.0",
+  "private": true,
+  "description": "DesktopTicker 桌面数字管家 UI",
+  "main": "main.js",
+  "scripts": {"start": "electron ."},
+  "devDependencies": {"electron": "^33.4.0"}
+}

@@ -1,0 +1,14 @@
+[
+  {
+    "title": "半点喝水",
+    "text": "主人，该喝水了～！",
+    "every": "half_hour",
+    "minute": 0,
+    "hour": 9,
+    "weekday": 0,
+    "enabled": true,
+    "id": "water",
+    "builtin": true,
+    "created_at": "2026-08-20T00:00:00+00:00"
+  }
+]

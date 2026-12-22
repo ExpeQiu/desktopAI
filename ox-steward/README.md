@@ -1,6 +1,6 @@
-# 桌面小牛 ox-steward
+# 桌面小牛 ox-steward（数字人内核）
 
-始终置顶的桌面数字人。背后是场景合同主控：可接 OpenClaw / Hermes-agent / 直连 LLM，并带行情订阅、本地提醒与 **Obsidian 今日记事**。右键只有**维护面板**和**退出**；姿态、日程、记事都在维护面板里。
+始终置顶的桌面数字人内核。负责数字人姿态、气泡、cue 动效、场景合同和 AI 管家对话。行情、日程、提醒与 **Obsidian 今日记事** 已迁移到同级项目 `DesktopTicker`。
 
 整点 / 半点会走到屏幕中间，面对你说：「主人，该喝水了～！」维护面板「提醒」页可立即演示。
 
@@ -18,7 +18,7 @@ cd ox-steward
 
 本地安装：打开 `dist/OxSteward-0.1.1-arm64.dmg`，把「桌面小牛」拖到「应用程序」。若系统提示未验证开发者，右键图标 → 打开。请从「应用程序」打开，不要打开仍挂载的旧 DMG 卷「桌面小牛」。
 
-日程、周期提醒、姿态、头顶消息进本机 PostgreSQL（`ox_steward.ox_store`），更新程序不会丢。`.env` 里配 `DATABASE_URL`。记事仍写 Obsidian。
+姿态、头顶消息与数字人运行状态可进本机 PostgreSQL（`ox_steward.ox_store`），更新程序不会丢。行情、日程、提醒与记事数据由 `DesktopTicker` 管理。
 
 ```bash
 ./scripts/init-pg.sh    # 建库并写入 DATABASE_URL
