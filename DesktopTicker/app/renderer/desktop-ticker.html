@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="theme-color" content="#eef2f1" />
     <title>DesktopTicker · 桌面小牛</title>
-    <link rel="stylesheet" href="./desktop-ticker.css?v=bubbledone" />
+    <link rel="stylesheet" href="./desktop-ticker.css?v=monthyear" />
   </head>
   <body class="dock-mode">
     <div class="app-shell">
@@ -17,6 +17,7 @@
         <div class="header-actions">
           <span class="kernel-status"><i></i> 管家在线</span>
           <button class="icon-button" data-action="chat" title="问管家">⌁</button>
+          <button class="icon-button" data-action="maintain" title="维护面板">⚙</button>
           <button class="icon-button" data-action="minimize" title="最小化">—</button>
           <button class="icon-button close-button" data-action="close" title="关闭">×</button>
         </div>
@@ -42,6 +43,8 @@
                 <option value="once">不重复</option>
                 <option value="day">每天</option>
                 <option value="week">每周</option>
+                <option value="month">每月</option>
+                <option value="year">每年</option>
                 <option value="hour">每小时</option>
                 <option value="half_hour">每半小时</option>
               </select>
@@ -84,6 +87,6 @@
       <div class="toast" id="toast" role="status"></div>
       <div class="chat-modal" id="chat-modal" aria-hidden="true"><div class="chat-panel"><div class="chat-head"><div><span class="eyebrow">DIGITAL BUTLER</span><h2>问问数字管家</h2></div><button class="icon-button" data-action="close-chat">×</button></div><div class="chat-thread" id="chat-thread"><div class="chat-message assistant">我在这里。告诉我你想记住什么，或者下一步想做什么。</div></div><form class="chat-form" id="chat-form"><input id="chat-input" placeholder="输入一句话…" autocomplete="off" /><button class="primary-button">发送</button></form></div></div>
     </div>
-    <script src="./desktop-ticker.js?v=bubbledone"></script>
+    <script src="./desktop-ticker.js?v=monthyear"></script>
   </body>
 </html>

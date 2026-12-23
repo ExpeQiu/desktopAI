@@ -6,7 +6,7 @@ cd "$ROOT"
 mkdir -p logs .run data
 
 HOST="${HOST:-127.0.0.1}"
-PORT="${PORT:-8767}"
+PORT="${PORT:-8768}"
 PYTHON="${PYTHON:-$ROOT/.venv/bin/python}"
 ELECTRON="$ROOT/node_modules/electron/dist/Electron.app/Contents/MacOS/Electron"
 LOG="$ROOT/logs/desktop-ticker.log"
@@ -34,7 +34,7 @@ root, host, port, python = Path(sys.argv[1]), sys.argv[2], sys.argv[3], sys.argv
 log = open(root / "logs" / "desktop-ticker.log", "a", encoding="utf-8")
 env = os.environ.copy()
 env["PYTHONPATH"] = str(root)
-env["OX_STORE"] = env.get("OX_STORE") or "json"
+env["OX_STORE"] = env.get("OX_STORE") or "sqlite"
 proc = subprocess.Popen(
     [python, "-m", "uvicorn", "backend.main:app", "--host", host, "--port", port],
     cwd=str(root),

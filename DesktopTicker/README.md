@@ -1,6 +1,6 @@
 # DesktopTicker
 
-DesktopTicker 是桌面工作台，接管行情、日程、提醒和 Obsidian 今日记事。业务数据由项目内 FastAPI 服务提供，默认使用本地 JSON 存储，也支持 PostgreSQL。
+DesktopTicker 是桌面工作台，接管行情、日程、提醒和 Obsidian 今日记事。业务数据由项目内 FastAPI 服务提供，默认用 SQLite 存到 iCloud `database/desktopAI`，并写出 SQL dump，便于不同电脑共用。
 
 ## 启动
 
@@ -24,5 +24,7 @@ PYTHONPATH=. .venv/bin/python -m uvicorn backend.main:app --host 127.0.0.1 --por
 - `/api/v1/reminders` 一次性提醒
 - `/api/v1/recurring` 周期提醒
 - `/api/v1/journal` 今日记事
+- `/overlay/maintain.html` 维护面板
+- `/api/v1/maintain/status` 维护状态
 
 DesktopTicker 不读取 `ox-steward` 的密钥、数据库或 JSON 文件。迁移后的数据目录是 `DesktopTicker/data`。

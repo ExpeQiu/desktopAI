@@ -10,8 +10,13 @@ def test_schedule_composer_can_set_cycle():
     assert 'value="once"' in HTML
     assert 'value="day"' in HTML
     assert 'value="week"' in HTML
+    assert 'value="month"' in HTML
+    assert 'value="year"' in HTML
     assert 'value="hour"' in HTML
     assert 'value="half_hour"' in HTML
+    assert "monthday" in JS
+    assert "every === 'month'" in JS
+    assert "every === 'year'" in JS
     assert "addRecurring" in JS
     assert "schedule-every" in JS
     assert "/recurring" in JS

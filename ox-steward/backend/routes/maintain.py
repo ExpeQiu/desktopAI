@@ -8,6 +8,7 @@ from backend.schemas.models import RuntimePatch
 from backend.services import logs_tail, runtime, skills_index
 from backend.services.scene_contract import load_scenes
 from backend.store import status as store_status
+from backend.ticker import reminders_count as ticker_reminders_count
 from backend.tools.registry import list_tools
 
 router = APIRouter(prefix="/api/v1/maintain")
@@ -44,7 +45,9 @@ async def maintain_status():
         "tools": list_tools(),
         "avatars": runtime.list_avatars(),
         "runtime": runtime.load().model_dump(),
-        "reminders_count": len(reminders.list_reminders()),
+        "reminders_count": (
+            count if (count := await ticker_reminders_count()) is not None else len(reminders.list_reminders())
+        ),
         "backends_available": ["mock", "llm", "hermes", "openclaw", "agentcenter"],
     }
     log.info(

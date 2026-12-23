@@ -24,5 +24,7 @@ async def health():
         "openclaw_agent_id": settings.openclaw_agent_id,
         "store": store.get("store"),
         "store_ok": store.get("store_ok"),
+        "sqlite_path": store.get("sqlite_path"),
+        "sqlite_dump": store.get("sqlite_dump"),
         "scenes": scenes,
     }

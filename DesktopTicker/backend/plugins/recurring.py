@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import calendar
 import uuid
 from datetime import datetime, timezone
 from typing import Optional
@@ -28,6 +29,8 @@ def water_builtin(*, enabled: bool = True) -> RecurringReminder:
         minute=0,
         hour=9,
         weekday=0,
+        month=1,
+        monthday=1,
         enabled=enabled,
         builtin=True,
         created_at="2026-08-20T00:00:00+00:00",
@@ -122,6 +125,11 @@ def set_enabled(item_id: str, enabled: bool) -> Optional[RecurringReminder]:
     return patch_recurring(item_id, RecurringPatch(enabled=enabled))
 
 
+def clamp_monthday(year: int, month: int, monthday: int) -> int:
+    last = calendar.monthrange(year, month)[1]
+    return min(max(monthday, 1), last)
+
+
 def describe(item: RecurringReminder) -> str:
     if item.every == "half_hour":
         return "整点与半点"
@@ -131,6 +139,12 @@ def describe(item: RecurringReminder) -> str:
     clock = f"{item.hour:02d}:{item.minute:02d}"
     if item.every == "day":
         return f"每天 {clock}"
+    if item.every == "week":
+        return f"每{weekdays[item.weekday]} {clock}"
+    if item.every == "month":
+        return f"每月 {item.monthday} 日 {clock}"
+    if item.every == "year":
+        return f"每年 {item.month} 月 {item.monthday} 日 {clock}"
     return f"每{weekdays[item.weekday]} {clock}"
 
 
@@ -145,10 +159,22 @@ def current_slot(item: RecurringReminder, now: datetime) -> Optional[str]:
         if local.minute != item.minute:
             return None
         return local.replace(second=0, microsecond=0).strftime("%Y-%m-%dT%H:%M")
+    if local.hour != item.hour or local.minute != item.minute:
+        return None
     if item.every == "day":
-        if local.hour != item.hour or local.minute != item.minute:
+        return local.strftime("%Y-%m-%d")
+    if item.every == "week":
+        if local.weekday() != item.weekday:
             return None
         return local.strftime("%Y-%m-%d")
-    if local.weekday() != item.weekday or local.hour != item.hour or local.minute != item.minute:
-        return None
-    return local.strftime("%Y-%m-%d")
+    if item.every == "month":
+        if local.day != clamp_monthday(local.year, local.month, item.monthday):
+            return None
+        return local.strftime("%Y-%m-%d")
+    if item.every == "year":
+        if local.month != item.month:
+            return None
+        if local.day != clamp_monthday(local.year, local.month, item.monthday):
+            return None
+        return local.strftime("%Y-%m-%d")
+    return None

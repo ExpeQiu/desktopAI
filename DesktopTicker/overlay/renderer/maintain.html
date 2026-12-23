@@ -1,0 +1,262 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>数字人维护面板</title>
+  <link rel="stylesheet" href="./maintain.css" />
+</head>
+<body>
+  <div id="app">
+    <aside>
+      <div class="brand">
+        <img id="sideAvatar" src="./assets/digital-human.png" alt="" />
+        <div>
+          <strong id="sideName">数字人</strong>
+          <span id="sideBadge">维护</span>
+        </div>
+      </div>
+      <nav>
+        <button type="button" class="nav on" data-page="overview">概览</button>
+        <button type="button" class="nav" data-page="avatar">形象</button>
+        <button type="button" class="nav" data-page="head">头顶</button>
+        <button type="button" class="nav" data-page="scenes">场景 / 技能</button>
+        <button type="button" class="nav" data-page="quote">行情</button>
+        <button type="button" class="nav" data-page="remind">日程</button>
+        <button type="button" class="nav" data-page="recurring">提醒</button>
+        <button type="button" class="nav" data-page="journal">记事</button>
+        <button type="button" class="nav" data-page="logs">日志</button>
+      </nav>
+    </aside>
+    <main>
+      <div id="offlineBanner" class="offline hidden">后端未连接</div>
+      <header>
+        <h1>数字人维护面板</h1>
+        <div class="status-pills">
+          <span class="pill" id="pillBackend">-</span>
+          <span class="pill" id="pillMock">-</span>
+          <span class="pill" id="pillAdapter">-</span>
+        </div>
+      </header>
+
+      <section class="page on" id="page-overview">
+        <div class="cards" id="overviewCards"></div>
+        <div class="card">
+          <h2>探测对话</h2>
+          <p class="hint">走当前主控一轮 Mock/后端，确认管家通路。</p>
+          <button type="button" id="probeBtn">发送「你好」</button>
+          <pre id="probeOut" class="logbox">尚未探测</pre>
+        </div>
+      </section>
+
+      <section class="page" id="page-avatar">
+        <div class="card">
+          <h2>形象与行为</h2>
+          <form id="avatarForm" class="grid">
+            <label>显示名 <input id="displayName" maxlength="24" /></label>
+            <label>行走速度 <input id="walkSpeed" type="number" min="0.2" max="4" step="0.1" /></label>
+            <label>缩放 <input id="avatarScale" type="number" min="0.5" max="2" step="0.05" /></label>
+            <label>行情刷新(秒) <input id="quoteInterval" type="number" min="5" max="300" step="5" /></label>
+            <label class="check"><input id="alwaysOnTop" type="checkbox" /> 始终置顶</label>
+            <label class="check"><input id="waterRemind" type="checkbox" /> 半点喝水提醒</label>
+            <div class="span2">
+              <p class="hint">姿态动作（点选即同步到桌面）</p>
+              <div class="poses" id="poseList"></div>
+            </div>
+            <div class="span2">
+              <p class="hint">可选形象</p>
+              <div class="avatars" id="avatarList"></div>
+            </div>
+            <button type="submit" class="span2">保存并同步到桌面</button>
+          </form>
+          <p class="msg" id="avatarMsg"></p>
+        </div>
+      </section>
+
+      <section class="page" id="page-head">
+        <div class="card">
+          <h2>头顶悬浮窗</h2>
+          <p class="hint">默认显示最近一次提醒或对话消息；也可改成长期固定文案，或切回行情。</p>
+          <form id="headForm" class="grid">
+            <label>显示模式
+              <select id="headMode">
+                <option value="latest">最近一次提醒/消息</option>
+                <option value="pin">长期固定文案</option>
+                <option value="quote">行情订阅</option>
+              </select>
+            </label>
+            <label class="check"><input id="headAlwaysShow" type="checkbox" /> 始终显示（不只鼠标悬停）</label>
+            <label class="span2">固定文案
+              <textarea id="headPinText" maxlength="80" rows="3" placeholder="例如：今天重点：写完维护面板"></textarea>
+            </label>
+            <button type="submit" class="span2">保存头顶</button>
+          </form>
+          <p class="msg" id="headFormMsg"></p>
+        </div>
+      </section>
+
+      <section class="page" id="page-scenes">
+        <div class="card">
+          <h2>场景合同</h2>
+          <table>
+            <thead>
+              <tr><th>ID</th><th>名称</th><th>Skill</th><th>工具</th><th>必填上下文</th></tr>
+            </thead>
+            <tbody id="sceneRows"></tbody>
+          </table>
+        </div>
+        <div class="split">
+          <div class="card">
+            <h2>Skills</h2>
+            <ul id="skillList" class="plain"></ul>
+          </div>
+          <div class="card">
+            <h2>内置工具</h2>
+            <ul id="toolList" class="plain"></ul>
+          </div>
+        </div>
+      </section>
+
+      <section class="page" id="page-quote">
+        <div class="card">
+          <h2>行情订阅</h2>
+          <p>数据源 <code id="quoteSource">-</code> · 代码 <code id="quoteSymbol">-</code></p>
+          <div class="quote-preview">
+            <div id="qTitle">-</div>
+            <div class="q-row">
+              <span id="qPrice">-</span>
+              <span id="qChange">-</span>
+              <span id="qStatus">-</span>
+            </div>
+          </div>
+          <button type="button" id="refreshQuote">刷新</button>
+          <p class="hint">切换真实行情请改 `.env` 的 `QUOTE_SOURCE=tencent` 后重启。</p>
+        </div>
+      </section>
+
+      <section class="page" id="page-remind">
+        <div class="card">
+          <h2>日程条目</h2>
+          <form id="remindForm" class="row">
+            <input id="remindTitle" placeholder="提醒内容" required />
+            <input id="remindDue" type="datetime-local" required />
+            <button type="submit">添加</button>
+          </form>
+          <ul id="remindList" class="remind"></ul>
+        </div>
+        <div class="card">
+          <h2>日历视图</h2>
+          <p class="hint">按日、周、月查看。点日期进入日视图，点时段会填入上方提醒时间。</p>
+          <div class="cal-toolbar">
+            <div class="cal-modes" role="tablist" aria-label="日历维度">
+              <button type="button" class="cal-mode on" data-cal-view="day">日</button>
+              <button type="button" class="cal-mode" data-cal-view="week">周</button>
+              <button type="button" class="cal-mode" data-cal-view="month">月</button>
+            </div>
+            <div class="cal-nav">
+              <button type="button" id="calPrev" class="ghost" aria-label="上一段">‹</button>
+              <strong id="calTitle">-</strong>
+              <button type="button" id="calNext" class="ghost" aria-label="下一段">›</button>
+              <button type="button" id="calToday" class="ghost">今天</button>
+            </div>
+          </div>
+          <div id="calGrid" class="cal-board"></div>
+        </div>
+      </section>
+
+      <section class="page" id="page-recurring">
+        <div class="card">
+          <h2>半点喝水</h2>
+          <p class="hint">整点与半点，数字人会走到屏幕中间、转向面对你，并说出「主人，该喝水了～！」</p>
+          <div class="row">
+            <button type="button" id="demoWater">演示喝水提醒</button>
+          </div>
+          <p class="msg" id="demoWaterMsg"></p>
+        </div>
+        <div class="card">
+          <h2>添加提醒</h2>
+          <p class="hint">到期时数字人会走到屏幕中间说话。内置「半点喝水」是每半小时的例子，可再加每天/每周规则。</p>
+          <form id="recurringForm" class="grid">
+            <label>名称 <input id="recTitle" maxlength="40" placeholder="例如：半点喝水" required /></label>
+            <label>数字人会说 <input id="recText" maxlength="80" placeholder="例如：主人，该喝水了～！" /></label>
+            <label>周期
+              <select id="recEvery">
+                <option value="half_hour">每半小时（整点与半点）</option>
+                <option value="hour">每小时</option>
+                <option value="day">每天</option>
+                <option value="week">每周</option>
+              </select>
+            </label>
+            <label id="recWeekdayWrap" class="hidden">星期
+              <select id="recWeekday">
+                <option value="0">周一</option>
+                <option value="1">周二</option>
+                <option value="2">周三</option>
+                <option value="3">周四</option>
+                <option value="4">周五</option>
+                <option value="5">周六</option>
+                <option value="6">周日</option>
+              </select>
+            </label>
+            <label id="recTimeWrap" class="hidden">时间 <input id="recTime" type="time" value="09:00" /></label>
+            <label id="recMinuteWrap" class="hidden">分钟 <input id="recMinute" type="number" min="0" max="59" value="0" /></label>
+            <div class="span2 row">
+              <button type="button" id="recFillWater" class="ghost">填入半点喝水示例</button>
+              <button type="submit">保存提醒</button>
+            </div>
+          </form>
+          <p class="msg" id="recurringMsg"></p>
+        </div>
+        <div class="card">
+          <h2>已有提醒</h2>
+          <ul id="recurringList" class="remind"></ul>
+        </div>
+      </section>
+
+      <section class="page" id="page-journal">
+        <div class="card journal-card">
+          <h2>今日记事</h2>
+          <p class="hint">读写本机 Obsidian 日记，与桌面数字人右侧「记事」同一份文件。</p>
+          <div class="journal-head">
+            <strong id="journalTitle">今日记事</strong>
+            <div class="journal-nav">
+              <button type="button" id="journalPrev" class="ghost" title="前一天">‹</button>
+              <button type="button" id="journalToday" class="ghost">今天</button>
+              <button type="button" id="journalNext" class="ghost" title="后一天">›</button>
+            </div>
+          </div>
+          <p class="journal-meta"><span id="journalPath">加载中…</span><span id="journalStatus"></span></p>
+          <div class="journal-tools">
+            <button type="button" data-md="- [ ] ">待办</button>
+            <button type="button" data-block="## 今日重点&#10;- [ ] ">重点</button>
+            <button type="button" data-block="## 时间安排&#10;- [ ] ">安排</button>
+            <button type="button" data-block="## 复盘&#10;- 完成了什么&#10;- 遇到了什么&#10;- 下一步是什么">复盘</button>
+          </div>
+          <textarea id="journalEditor" spellcheck="false" placeholder="写今天的事项，会保存到 Obsidian 日记。"></textarea>
+          <form id="journalAppendForm" class="journal-append">
+            <input id="journalAppend" autocomplete="off" placeholder="快速记一条…" />
+            <button type="submit">写入</button>
+          </form>
+        </div>
+      </section>
+
+      <section class="page" id="page-logs">
+        <div class="card">
+          <h2>最近日志</h2>
+          <div class="row">
+            <select id="logLevel">
+              <option value="ALL">全部级别</option>
+              <option value="ERROR">ERROR</option>
+              <option value="WARNING">WARNING</option>
+              <option value="INFO">INFO</option>
+            </select>
+            <button type="button" id="refreshLogs">刷新</button>
+          </div>
+          <pre id="logBox" class="logbox">加载中…</pre>
+        </div>
+      </section>
+    </main>
+  </div>
+  <script src="./maintain.js"></script>
+</body>
+</html>

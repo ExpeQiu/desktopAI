@@ -2,7 +2,7 @@
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 HOST="${HOST:-127.0.0.1}"
-PORT="${PORT:-8767}"
+PORT="${PORT:-8768}"
 
 launchctl bootout "gui/$(id -u)/com.expe.desktopticker" >/dev/null 2>&1 || true
 "$ROOT/scripts/daemon.sh" stop

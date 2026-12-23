@@ -5,6 +5,7 @@ const http = require('node:http')
 
 let backend
 let mainWindow
+let maintainWindow
 let displayWatchBound = false
 const root = path.join(__dirname, '..')
 const port = Number(process.env.PORT || 8765)
@@ -34,7 +35,7 @@ async function startBackend() {
   const python = process.env.PYTHON || 'python3'
   backend = spawn(python, ['-m', 'uvicorn', 'backend.main:app', '--host', '127.0.0.1', '--port', String(port)], {
     cwd: root,
-    env: { ...process.env, PYTHONPATH: root, OX_STORE: process.env.OX_STORE || 'json' },
+    env: { ...process.env, PYTHONPATH: root, OX_STORE: process.env.OX_STORE || 'sqlite' },
     stdio: 'inherit'
   })
   if (!await waitHealth()) throw new Error('DesktopTicker 后端启动失败')
@@ -101,8 +102,33 @@ function createWindow() {
   }
 }
 
+function openMaintainWindow() {
+  if (maintainWindow && !maintainWindow.isDestroyed()) {
+    maintainWindow.show()
+    maintainWindow.focus()
+    return
+  }
+  maintainWindow = new BrowserWindow({
+    width: 980,
+    height: 720,
+    minWidth: 800,
+    minHeight: 560,
+    title: '桌面小牛维护面板',
+    backgroundColor: '#071912',
+    show: false,
+    webPreferences: { contextIsolation: true }
+  })
+  maintainWindow.once('ready-to-show', () => {
+    maintainWindow.show()
+    maintainWindow.focus()
+  })
+  maintainWindow.loadURL(`http://127.0.0.1:${port}/overlay/maintain.html`)
+  maintainWindow.on('closed', () => { maintainWindow = null })
+}
+
 ipcMain.handle('window:minimize', event => BrowserWindow.fromWebContents(event.sender)?.minimize())
 ipcMain.handle('window:close', event => BrowserWindow.fromWebContents(event.sender)?.close())
+ipcMain.handle('window:maintain', () => openMaintainWindow())
 
 app.whenReady().then(async () => {
   try { await startBackend(); createWindow() } catch (error) { console.error(error); app.quit() }

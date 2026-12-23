@@ -18,7 +18,7 @@ cd ox-steward
 
 本地安装：打开 `dist/OxSteward-0.1.1-arm64.dmg`，把「桌面小牛」拖到「应用程序」。若系统提示未验证开发者，右键图标 → 打开。请从「应用程序」打开，不要打开仍挂载的旧 DMG 卷「桌面小牛」。
 
-姿态、头顶消息与数字人运行状态可进本机 PostgreSQL（`ox_steward.ox_store`），更新程序不会丢。行情、日程、提醒与记事数据由 `DesktopTicker` 管理。
+姿态、头顶消息与数字人运行状态默认进 iCloud `database/desktopAI` 的 SQLite / SQL dump，不同电脑可共用。行情、日程、提醒与记事数据由 `DesktopTicker` 管理。仍可用 `OX_STORE=postgres` 回到本机 PostgreSQL。
 
 ```bash
 ./scripts/init-pg.sh    # 建库并写入 DATABASE_URL

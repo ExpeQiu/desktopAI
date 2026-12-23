@@ -1,0 +1,14 @@
+scene_id: steward
+name: AI管家
+description: 桌面小牛的默认管家场景，路由到当前后端适配器。
+skill_names:
+  - steward
+output_template: steward_reply
+output_rules:
+  - 回复简短，适合悬浮气泡
+  - 中文
+required_context: []
+mcp_tools:
+  - get_quote
+  - add_reminder
+  - list_reminders

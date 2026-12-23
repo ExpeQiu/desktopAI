@@ -5,19 +5,31 @@ from fastapi.staticfiles import StaticFiles
 from backend.config import DATA_DIR, ROOT, settings
 from backend.logger import get_logger
 from backend.store import init as init_store, status as store_status
-from backend.routes import health, journal, quotes, recurring, reminders
+from backend.routes import chat, cues, head, health, journal, maintain, quotes, recurring, reminders, scenes, tools
 
 log = get_logger("desktopticker")
 
 app = FastAPI(title="DesktopTicker", version="0.1.0")
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*", "null", "http://127.0.0.1:8765"],
+    allow_origins=["*", "null", "http://127.0.0.1:8765", "http://127.0.0.1:8768"],
     allow_methods=["*"],
     allow_headers=["*"],
 )
 
-for _router in (health, quotes, reminders, recurring, journal):
+for _router in (
+    health,
+    quotes,
+    reminders,
+    recurring,
+    journal,
+    chat,
+    cues,
+    head,
+    scenes,
+    tools,
+    maintain,
+):
     app.include_router(_router.router)
 
 

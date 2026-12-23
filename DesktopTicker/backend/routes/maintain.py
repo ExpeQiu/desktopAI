@@ -25,7 +25,7 @@ async def maintain_status():
     scenes = [c.model_dump() for c in load_scenes().values()]
     payload = {
         "ok": True,
-        "service": "ox-steward",
+        "service": "desktopticker",
         "data_dir": str(DATA_DIR),
         "store": store_status().get("store"),
         "store_ok": store_status().get("store_ok"),

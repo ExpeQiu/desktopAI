@@ -17,3 +17,15 @@ def test_desktop_app_has_guard_scripts():
     assert "Electron" in watch
     assert "PORT" in watch
     assert "bootout" in stop
+    assert "Application Support/DesktopTicker" in daemon
+    assert "Library/Logs/DesktopTicker" in daemon
+    assert "8768" in daemon
+    assert "8768" in watch
+    assert "run.sh" in daemon
+    assert "stop_backend" in daemon
+    assert "backend.pid" in daemon
+    assert "uvicorn backend.main:app" in daemon
+    plist = daemon.split("write_plist()", 1)[-1]
+    assert "Application Support/DesktopTicker" in daemon
+    assert "${RUN_SH}" in plist
+    assert "${ROOT}/scripts/watch.sh" not in plist

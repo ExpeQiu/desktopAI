@@ -5,7 +5,7 @@ from fastapi.staticfiles import StaticFiles
 from backend.config import DATA_DIR, ROOT, settings
 from backend.logger import get_logger
 from backend.store import init as init_store, status as store_status
-from backend.routes import chat, cues, head, health, maintain, scenes, tools
+from backend.routes import chat, cues, head, health, maintain, scenes, ticker_proxy, tools
 
 log = get_logger("ox-steward")
 
@@ -24,6 +24,7 @@ app.include_router(cues.router)
 app.include_router(tools.router)
 app.include_router(head.router)
 app.include_router(maintain.router)
+app.include_router(ticker_proxy.router)
 
 overlay_dir = ROOT / "overlay" / "renderer"
 if overlay_dir.exists():

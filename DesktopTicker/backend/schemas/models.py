@@ -97,7 +97,7 @@ class HeadCompleteIn(BaseModel):
     id: str = ""
 
 
-EveryKind = Literal["half_hour", "hour", "day", "week"]
+EveryKind = Literal["half_hour", "hour", "day", "week", "month", "year"]
 
 
 class RecurringIn(BaseModel):
@@ -107,6 +107,8 @@ class RecurringIn(BaseModel):
     minute: int = Field(default=0, ge=0, le=59)
     hour: int = Field(default=9, ge=0, le=23)
     weekday: int = Field(default=0, ge=0, le=6)
+    month: int = Field(default=1, ge=1, le=12)
+    monthday: int = Field(default=1, ge=1, le=31)
     enabled: bool = True
 
 
@@ -117,6 +119,8 @@ class RecurringPatch(BaseModel):
     minute: Optional[int] = Field(default=None, ge=0, le=59)
     hour: Optional[int] = Field(default=None, ge=0, le=23)
     weekday: Optional[int] = Field(default=None, ge=0, le=6)
+    month: Optional[int] = Field(default=None, ge=1, le=12)
+    monthday: Optional[int] = Field(default=None, ge=1, le=31)
     enabled: Optional[bool] = None
 
 

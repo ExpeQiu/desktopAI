@@ -63,6 +63,16 @@ function startOfWeek(iso) {
   return ymd(date)
 }
 function mondayIndex(iso) { return (parseYmd(iso).getDay() + 6) % 7 }
+function lastDayOfMonth(year, month) { return new Date(year, month, 0).getDate() }
+function clampMonthDay(year, month, monthday) { return Math.min(Math.max(Number(monthday) || 1, 1), lastDayOfMonth(year, month)) }
+function matchesMonthDay(iso, monthday) {
+  const date = parseYmd(iso)
+  return date.getDate() === clampMonthDay(date.getFullYear(), date.getMonth() + 1, monthday)
+}
+function matchesYearDay(iso, month, monthday) {
+  const date = parseYmd(iso)
+  return date.getMonth() + 1 === Number(month) && matchesMonthDay(iso, monthday)
+}
 function formatMonthTitle(iso) {
   const date = parseYmd(iso)
   return `${date.getFullYear()} 年 ${pad(date.getMonth() + 1)} 月`
@@ -189,6 +199,14 @@ function recurringEventsOn(iso) {
       const time = `${pad(item.hour)}:${pad(item.minute)}`
       return [{ id: item.id, kind: 'recurring', date: iso, time, sort: time, title: item.title, note: item.schedule || item.text || '每周提醒' }]
     }
+    if (item.every === 'month' && matchesMonthDay(iso, item.monthday)) {
+      const time = `${pad(item.hour)}:${pad(item.minute)}`
+      return [{ id: item.id, kind: 'recurring', date: iso, time, sort: time, title: item.title, note: item.schedule || item.text || '每月提醒' }]
+    }
+    if (item.every === 'year' && matchesYearDay(iso, item.month, item.monthday)) {
+      const time = `${pad(item.hour)}:${pad(item.minute)}`
+      return [{ id: item.id, kind: 'recurring', date: iso, time, sort: time, title: item.title, note: item.schedule || item.text || '每年提醒' }]
+    }
     return []
   })
 }
@@ -267,14 +285,14 @@ const CLOCK_CY = 164
 const CLOCK_OUTER = 128
 const CLOCK_INNER = 90
 const CLOCK_ORBIT = [
-  { boxX: 10, boxY: 286, anchor: 128 },
-  { boxX: 272, boxY: 286, anchor: 52 },
   { boxX: 10, boxY: 8, anchor: 232 },
-  { boxX: 272, boxY: 8, anchor: 308 }
+  { boxX: 272, boxY: 8, anchor: 308 },
+  { boxX: 10, boxY: 286, anchor: 128 },
+  { boxX: 272, boxY: 286, anchor: 52 }
 ]
 
 function hourAngle(hour, minute = 0) {
-  return -90 - ((hour + minute / 60) - 12) * 15
+  return (hour + minute / 60) * 15 - 90
 }
 
 function polar(cx, cy, radius, deg) {
@@ -287,7 +305,7 @@ function annularSector(startDeg, endDeg) {
   const [x2, y2] = polar(CLOCK_CX, CLOCK_CY, CLOCK_OUTER, endDeg)
   const [x3, y3] = polar(CLOCK_CX, CLOCK_CY, CLOCK_INNER, endDeg)
   const [x4, y4] = polar(CLOCK_CX, CLOCK_CY, CLOCK_INNER, startDeg)
-  return `M ${x1} ${y1} A ${CLOCK_OUTER} ${CLOCK_OUTER} 0 0 0 ${x2} ${y2} L ${x3} ${y3} A ${CLOCK_INNER} ${CLOCK_INNER} 0 0 1 ${x4} ${y4} Z`
+  return `M ${x1} ${y1} A ${CLOCK_OUTER} ${CLOCK_OUTER} 0 0 1 ${x2} ${y2} L ${x3} ${y3} A ${CLOCK_INNER} ${CLOCK_INNER} 0 0 0 ${x4} ${y4} Z`
 }
 
 function occupiedHours(events) {
@@ -675,16 +693,26 @@ function syncComposerCycle() {
   const hint = $('#schedule-cycle-hint')
   const dateInput = $('#schedule-date')
   const timeInput = $('#schedule-time')
-  const needsDate = every === 'once' || every === 'week'
+  const needsDate = every === 'once' || every === 'week' || every === 'month' || every === 'year'
   const needsTime = every !== 'half_hour'
   dateWrap.hidden = !needsDate
   timeWrap.hidden = !needsTime
   dateInput.required = needsDate
   timeInput.required = needsTime
-  dateWrap.childNodes[0].textContent = every === 'week' ? '日期（决定星期）' : '日期'
+  const picked = $('#schedule-date').value || state.selected
+  const pickedDate = parseYmd(picked)
+  dateWrap.childNodes[0].textContent = every === 'week'
+    ? '日期（决定星期）'
+    : every === 'month'
+      ? '日期（决定几号）'
+      : every === 'year'
+        ? '日期（决定月日）'
+        : '日期'
   const hints = {
     day: '每天按所选时间出现在日程里，并按时提醒。',
-    week: `每周${WEEKDAYS[mondayIndex($('#schedule-date').value || state.selected)]}按所选时间提醒。`,
+    week: `每周${WEEKDAYS[mondayIndex(picked)]}按所选时间提醒。`,
+    month: `每月 ${pickedDate.getDate()} 日按所选时间提醒；当月没有这一天时，改到当月最后一天。`,
+    year: `每年 ${pickedDate.getMonth() + 1} 月 ${pickedDate.getDate()} 日按所选时间提醒；遇到没有这一天时，改到当月最后一天。`,
     hour: '每小时按所选分钟提醒。',
     half_hour: '整点与半点提醒。'
   }
@@ -769,6 +797,8 @@ async function refreshSchedule() {
 function cycleBubble(every, date, time) {
   if (every === 'day') return `每天 ${time} 我会按时提醒你。`
   if (every === 'week') return `每周${WEEKDAYS[mondayIndex(date)]} ${time} 我会按时提醒你。`
+  if (every === 'month') return `每月 ${parseYmd(date).getDate()} 日 ${time} 我会按时提醒你。`
+  if (every === 'year') return `每年 ${parseYmd(date).getMonth() + 1} 月 ${parseYmd(date).getDate()} 日 ${time} 我会按时提醒你。`
   if (every === 'hour') return `每小时 ${time.slice(3)} 分我会提醒你。`
   if (every === 'half_hour') return '整点与半点我会提醒你。'
   return `${date} ${time} 我会按时提醒你。`
@@ -783,20 +813,24 @@ async function saveSchedule(event) {
   const every = composerEvery()
   if (!title) return showToast('请填写标题')
   if (every === 'once' && (!date || !time)) return showToast('请填写标题、日期和时间')
-  if (every === 'week' && !date) return showToast('请选择日期')
+  if ((every === 'week' || every === 'month' || every === 'year') && !date) return showToast('请选择日期')
   if (every !== 'once' && every !== 'half_hour' && !time) return showToast('请填写时间')
   try {
     if (every === 'once') {
       await kernelClient.addReminder({ title, due_at: `${date}T${time}:00`, note })
     } else {
       const [hourText, minuteText] = (time || '09:00').split(':')
+      const picked = date || state.selected
+      const pickedDate = parseYmd(picked)
       await kernelClient.addRecurring({
         title,
         text: note || title,
         every,
         hour: every === 'hour' || every === 'half_hour' ? 0 : Number(hourText),
         minute: every === 'half_hour' ? 0 : Number(minuteText),
-        weekday: mondayIndex(date || state.selected),
+        weekday: mondayIndex(picked),
+        month: pickedDate.getMonth() + 1,
+        monthday: pickedDate.getDate(),
         enabled: true
       })
     }
@@ -944,6 +978,7 @@ function bindInteractions() {
     const action = target.dataset.action
     if (action === 'chat') openChat()
     if (action === 'close-chat') closeChat()
+    if (action === 'maintain') window.desktopTicker?.openMaintain()
     if (action === 'minimize') window.desktopTicker?.minimize()
     if (action === 'close') window.desktopTicker?.close()
     if (action === 'save-journal') saveJournal()

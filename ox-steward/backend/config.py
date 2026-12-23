@@ -103,9 +103,10 @@ class Settings(BaseSettings):
     journal_vault_dir: str = ""
     journal_fallback_dir: str = ""
 
-    # 空则有 DATABASE_URL 用 postgres；验收设 OX_STORE=json
+    # 空则 iCloud 可用时走 SQLite；验收设 OX_STORE=json
     ox_store: str = ""
     database_url: str = ""
+    sqlite_path: str = ""
 
     @model_validator(mode="after")
     def fill_openclaw(self):
