@@ -1,6 +1,6 @@
 const WEEKDAYS = ['一', '二', '三', '四', '五', '六', '日']
 const WEEKDAY_EN = ['SUNDAY', 'MONDAY', 'TUESDAY', 'WEDNESDAY', 'THURSDAY', 'FRIDAY', 'SATURDAY']
-const API_PORT = Number(window.desktopTicker?.port || new URLSearchParams(location.search).get('port') || 8765)
+const API_PORT = Number(window.desktopTicker?.port || new URLSearchParams(location.search).get('port') || 8768)
 const API = `http://127.0.0.1:${API_PORT}/api/v1`
 const READ_MESSAGE_KEY = 'desktopticker.readMessageIds'
 const BUBBLE_DONE_KEY = 'desktopticker.completedBubbles'

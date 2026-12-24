@@ -47,7 +47,15 @@ class JsonFormatter(logging.Formatter):
         return json.dumps(payload, ensure_ascii=False)
 
 
-def get_logger(name: str = "ox-steward") -> logging.Logger:
+LOGGER_PREFIX = "desktopticker"
+LOG_FILE_NAME = "desktopticker.log"
+
+
+def get_logger(name: str = LOGGER_PREFIX) -> logging.Logger:
+    # 与 ox-steward 共用代码里的 "ox-steward.*" 统一改写成 desktopticker.*，
+    # 这样两份 fork 文件可以保持逐字节一致，日志仍能区分来源。
+    if name == "ox-steward" or name.startswith("ox-steward."):
+        name = LOGGER_PREFIX + name[len("ox-steward") :]
     logger = logging.getLogger(name)
     if logger.handlers:
         return logger
@@ -62,7 +70,7 @@ def get_logger(name: str = "ox-steward") -> logging.Logger:
     if not log_dir.is_absolute():
         log_dir = DATA_DIR / log_dir
     log_dir.mkdir(parents=True, exist_ok=True)
-    file_handler = logging.FileHandler(log_dir / "ox-steward.log", encoding="utf-8")
+    file_handler = logging.FileHandler(log_dir / LOG_FILE_NAME, encoding="utf-8")
     file_handler.setFormatter(JsonFormatter())
     logger.addHandler(file_handler)
     return logger

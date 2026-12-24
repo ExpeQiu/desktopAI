@@ -67,7 +67,7 @@ class Settings(BaseSettings):
     ai_mock_mode: bool = True
     steward_backend: str = "mock"
     host: str = "127.0.0.1"
-    port: int = 8765
+    port: int = 8768
     log_level: str = "INFO"
     log_dir: str = "logs"
 

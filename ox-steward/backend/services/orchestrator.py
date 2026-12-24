@@ -3,10 +3,10 @@ from __future__ import annotations
 import uuid
 from datetime import datetime, timezone
 
+from backend import ticker
 from backend.adapters.factory import get_backend, resolve_backend_name
 from backend.config import settings
 from backend.logger import get_logger
-from backend.plugins import quotes, reminders
 from backend.schemas.models import ChatRequest, ChatResponse
 from backend.services.scene_contract import ensure_context, get_scene, infer_scene
 from backend.tools import registry as tool_registry
@@ -66,17 +66,19 @@ async def handle_chat(req: ChatRequest) -> ChatResponse:
     extra: dict = {}
 
     if scene_id == "quote":
-        extra["quote"] = await quotes.get_quote(req.context.get("symbol"))
+        quote = await ticker.get_quote(req.context.get("symbol"))
+        if quote:
+            extra["quote"] = quote
     if scene_id == "remind":
-        extra["reminders"] = [item.model_dump() for item in reminders.list_reminders()]
+        extra["reminders"] = await ticker.list_reminders() or []
         if "提醒我" in req.user_message or req.user_message.strip().startswith("提醒"):
-            from backend.schemas.models import ReminderIn
-
-            item = reminders.add_reminder(
-                ReminderIn(title=req.user_message[:80], due_at=datetime.now(timezone.utc).isoformat())
+            created = await ticker.add_reminder(
+                title=req.user_message[:80],
+                due_at=datetime.now(timezone.utc).isoformat(),
             )
-            extra["created"] = item.model_dump()
-            extra["reminders"] = [r.model_dump() for r in reminders.list_reminders()]
+            if created:
+                extra["created"] = created
+            extra["reminders"] = await ticker.list_reminders() or []
 
     messages = _history(conversation_id)
     backend_name = resolve_backend_name()

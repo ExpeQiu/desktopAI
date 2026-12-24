@@ -4,16 +4,16 @@ import uuid
 from datetime import datetime
 from typing import Optional
 
+from backend import ticker
 from backend.config import DATA_DIR
 from backend.logger import get_logger
-from backend.plugins import recurring
-from backend.services import runtime as runtime_svc
 from backend.store import load_doc, save_doc
 
 log = get_logger("ox-steward.cues")
 STATE_PATH = DATA_DIR / "data" / "cues_state.json"
-WATER_TEXT = recurring.WATER_TEXT
+WATER_ID = ticker.WATER_ID
 WATER_KIND = "water"
+WATER_TEXT = "主人，该喝水了～！"
 
 
 def half_hour_slot(now: datetime) -> str:
@@ -27,22 +27,41 @@ def in_half_hour_window(now: datetime) -> bool:
     return local.minute in (0, 30)
 
 
-def make_water_cue(slot: str, demo: bool = False) -> dict:
-    return make_cue(recurring.water_builtin(), slot, demo=demo)
+def water_item(enabled: bool = True) -> dict:
+    """DesktopTicker 不可用时的兜底内置喝水项，仅用于演示动效。"""
+    return {
+        "id": WATER_ID,
+        "title": "半点喝水",
+        "text": WATER_TEXT,
+        "every": "half_hour",
+        "minute": 0,
+        "hour": 9,
+        "weekday": 0,
+        "month": 1,
+        "monthday": 1,
+        "enabled": enabled,
+        "builtin": True,
+        "created_at": "2026-08-20T00:00:00+00:00",
+    }
 
 
-def make_cue(item: recurring.RecurringReminder, slot: str, demo: bool = False) -> dict:
-    cue_id = f"demo-{uuid.uuid4().hex[:8]}" if demo else f"{item.id}:{slot}"
-    kind = WATER_KIND if item.id == recurring.WATER_ID else "recurring"
+def make_cue(item: dict, slot: str, demo: bool = False) -> dict:
+    item_id = str(item.get("id") or "")
+    cue_id = f"demo-{uuid.uuid4().hex[:8]}" if demo else f"{item_id}:{slot}"
+    kind = WATER_KIND if item_id == WATER_ID else "recurring"
     return {
         "id": cue_id,
         "kind": kind,
-        "text": item.text,
+        "text": item.get("text") or item.get("title") or "",
         "slot": slot,
         "demo": demo,
-        "recurring_id": item.id,
-        "title": item.title,
+        "recurring_id": item_id,
+        "title": item.get("title") or "",
     }
+
+
+def make_water_cue(slot: str, demo: bool = False) -> dict:
+    return make_cue(water_item(), slot, demo=demo)
 
 
 def _load_state() -> dict:
@@ -64,39 +83,46 @@ def _save_state(state: dict) -> None:
     save_doc("cues_state", state, STATE_PATH)
 
 
-def _water_allowed(item: recurring.RecurringReminder, enabled: Optional[bool]) -> bool:
-    if item.id != recurring.WATER_ID:
-        return item.enabled
-    if enabled is not None:
+def _allowed(item: dict, enabled: Optional[bool]) -> bool:
+    """是否允许播放：以内置喝水项的显式开关为准，其余看 DesktopTicker 的 enabled。"""
+    if enabled is not None and item.get("id") == WATER_ID:
         return enabled
-    return item.enabled and runtime_svc.load().water_remind
+    return bool(item.get("enabled", True))
 
 
-def peek_due(now: Optional[datetime] = None, enabled: Optional[bool] = None) -> Optional[dict]:
-    moment = now or datetime.now().astimezone()
+async def peek_due(now: Optional[datetime] = None, enabled: Optional[bool] = None) -> Optional[dict]:
+    """到期动效。是否到期由 DesktopTicker 判定，这里只负责去重与排队。"""
     state = _load_state()
     pending = state.get("pending_demo")
     if isinstance(pending, dict) and pending.get("id"):
         return pending
+    moment = now or datetime.now().astimezone()
+    due = await ticker.list_recurring_due(moment.isoformat())
+    if due is None:
+        log.warning("cues_ticker_unavailable", extra={"skill_name": "remind", "run_id": "ticker"})
+        return None
     last_slots = state.get("last_slots") or {}
-    for item in recurring.list_recurring():
-        if not _water_allowed(item, enabled):
+    for item in due:
+        if not _allowed(item, enabled):
             continue
-        slot = recurring.current_slot(item, moment)
-        if not slot:
-            continue
-        if last_slots.get(item.id) == slot:
+        slot = str(item.get("slot") or "")
+        item_id = str(item.get("id") or "")
+        if not slot or last_slots.get(item_id) == slot:
             continue
         return make_cue(item, slot, demo=False)
     return None
 
 
-def queue_demo(kind: str = WATER_KIND, recurring_id: str = "") -> dict:
-    item_id = recurring_id or (recurring.WATER_ID if kind in (WATER_KIND, recurring.WATER_ID) else kind)
-    item = recurring.get_recurring(item_id)
+async def queue_demo(kind: str = WATER_KIND, recurring_id: str = "") -> dict:
+    item_id = recurring_id or (WATER_ID if kind in (WATER_KIND, WATER_ID) else kind)
+    items = await ticker.list_recurring()
+    item = next((row for row in (items or []) if row.get("id") == item_id), None)
+    if item is None and items is None and item_id == WATER_ID:
+        item = water_item()
     if item is None:
         raise ValueError(f"暂不支持的动效: {kind}")
-    slot = recurring.current_slot(item, datetime.now().astimezone()) or half_hour_slot(datetime.now().astimezone())
+    now = datetime.now().astimezone()
+    slot = str(item.get("slot") or "") or half_hour_slot(now)
     cue = make_cue(item, slot, demo=True)
     state = _load_state()
     state["pending_demo"] = cue
@@ -129,10 +155,10 @@ def ack_cue(cue_id: str) -> dict:
         state["pending_demo"] = None
     elif ":" in cue_id:
         item_id, slot = cue_id.split(":", 1)
-        kind = WATER_KIND if item_id == recurring.WATER_ID else "recurring"
+        kind = WATER_KIND if item_id == WATER_ID else "recurring"
         last_slots = state.setdefault("last_slots", {})
         last_slots[item_id] = slot
-        if item_id == recurring.WATER_ID:
+        if item_id == WATER_ID:
             state["last_water_slot"] = slot
     _save_state(state)
     log.info(

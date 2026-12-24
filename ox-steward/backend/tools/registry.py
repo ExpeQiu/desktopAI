@@ -4,27 +4,25 @@ import os
 from pathlib import Path
 from typing import Any, Callable, Awaitable
 
-from backend.plugins import quotes, reminders
-from backend.schemas.models import ReminderIn
+from backend import ticker
 
 ToolFn = Callable[[dict], Awaitable[Any]]
 
 
 async def tool_get_quote(args: dict) -> Any:
-    return await quotes.get_quote(args.get("symbol"))
+    return await ticker.get_quote(args.get("symbol"))
 
 
 async def tool_list_reminders(_args: dict) -> Any:
-    return [item.model_dump() for item in reminders.list_reminders()]
+    return await ticker.list_reminders() or []
 
 
 async def tool_add_reminder(args: dict) -> Any:
-    payload = ReminderIn(
+    return await ticker.add_reminder(
         title=args.get("title") or "提醒",
         due_at=args.get("due_at") or "",
         note=args.get("note") or "",
     )
-    return reminders.add_reminder(payload).model_dump()
 
 
 

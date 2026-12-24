@@ -12,17 +12,20 @@ npm install
 npm start
 ```
 
-Electron 启动时会自动拉起 `backend.main:app`，服务地址为 `http://127.0.0.1:8765`。也可以单独启动服务：
+Electron 启动时会自动拉起 `backend.main:app`，服务地址为 `http://127.0.0.1:8768`。也可以单独启动服务：
 
 ```bash
-PYTHONPATH=. .venv/bin/python -m uvicorn backend.main:app --host 127.0.0.1 --port 8765
+PYTHONPATH=. .venv/bin/python -m uvicorn backend.main:app --host 127.0.0.1 --port 8768
 ```
+
+端口 8768 是有意与 `ox-steward`（8765）错开的：ox-steward 的维护面板会把行情、日程、提醒、记事转发到这里（`TICKER_URL`）。
 
 ## 业务接口
 
 - `/api/v1/quotes` 行情
 - `/api/v1/reminders` 一次性提醒
 - `/api/v1/recurring` 周期提醒
+- `/api/v1/recurring/due` 当前时刻到期的周期提醒（带 `slot`，供 ox-steward 触发 cue 动效）
 - `/api/v1/journal` 今日记事
 - `/overlay/maintain.html` 维护面板
 - `/api/v1/maintain/status` 维护状态

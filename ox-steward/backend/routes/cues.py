@@ -18,14 +18,14 @@ class CueAckIn(BaseModel):
 
 @router.get("/cues/due")
 async def cues_due():
-    cue = cues.peek_due()
+    cue = await cues.peek_due()
     return {"ok": True, "cue": cue, "text": cues.WATER_TEXT}
 
 
 @router.post("/cues/play")
 async def cues_play(payload: CuePlayIn):
     try:
-        cue = cues.queue_demo(payload.kind, recurring_id=payload.recurring_id)
+        cue = await cues.queue_demo(payload.kind, recurring_id=payload.recurring_id)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc))
     return cue

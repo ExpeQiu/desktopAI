@@ -8,11 +8,7 @@ export OX_OVERLAY=0
 export AI_MOCK_MODE=true
 export STEWARD_BACKEND=mock
 export QUOTE_SOURCE=mock
-export JOURNAL_VAULT_DIR="/tmp/ox-journal-verify"
-export JOURNAL_FALLBACK_DIR="/tmp/ox-journal-fallback"
 export OX_STORE=json
-rm -rf "$JOURNAL_VAULT_DIR" "$JOURNAL_FALLBACK_DIR"
-mkdir -p "$JOURNAL_VAULT_DIR"
 
 "$ROOT/scripts/stop.sh" >/dev/null 2>&1 || true
 "$ROOT/scripts/start.sh" local
@@ -25,6 +21,11 @@ pass() { echo "[verify] OK: $*"; }
 check_json() {
   python3 -c "$1" || fail "$2"
 }
+
+# 行情、提醒、周期提醒、记事已由 DesktopTicker 提供，验收需要它在跑。
+TICKER="${TICKER_URL:-http://127.0.0.1:8768}"
+curl -sf "$TICKER/health" >/dev/null || fail "DesktopTicker 未运行（$TICKER）"
+pass "DesktopTicker 在线"
 
 health="$(curl -sf "$BASE/health" || true)"
 printf '%s' "$health" > /tmp/ox-health.json
@@ -52,15 +53,8 @@ pass "缺上下文 400"
 
 quote="$(curl -sf "$BASE/api/v1/quotes")"
 printf '%s' "$quote" > /tmp/ox-quote.json
-check_json 'import json; d=json.load(open("/tmp/ox-quote.json")); assert abs(float(d["price"])-3930.81)<0.001' "mock 行情不是约定值"
-pass "quote mock"
-
-created="$(curl -sf -X POST "$BASE/api/v1/reminders" \
-  -H "Content-Type: application/json" \
-  -d '{"title":"验收提醒","due_at":"2026-08-21T09:00:00"}')"
-printf '%s' "$created" > /tmp/ox-remind.json
-check_json 'import json; d=json.load(open("/tmp/ox-remind.json")); assert d.get("title")=="验收提醒"' "提醒创建失败"
-pass "reminder 创建"
+check_json 'import json; d=json.load(open("/tmp/ox-quote.json")); assert "price" in d and d.get("title")' "行情转发失败"
+pass "quote 转发"
 
 curl -sf -X PATCH "$BASE/api/v1/maintain/runtime" \
   -H "Content-Type: application/json" \
@@ -68,20 +62,8 @@ curl -sf -X PATCH "$BASE/api/v1/maintain/runtime" \
 
 head="$(curl -sf "$BASE/api/v1/head")"
 printf '%s' "$head" > /tmp/ox-head.json
-check_json 'import json; d=json.load(open("/tmp/ox-head.json")); assert d.get("mode")=="latest"; assert d.get("title")=="验收提醒"; assert d.get("completable") is True; assert d.get("id")' "头顶未显示最近提醒"
-pass "head 最近提醒"
-
-done="$(curl -sf -X POST "$BASE/api/v1/head/complete" \
-  -H "Content-Type: application/json" \
-  -d "$(python3 -c 'import json; d=json.load(open("/tmp/ox-head.json")); print(json.dumps({"kind": d["kind"], "id": d["id"]}))')" )"
-printf '%s' "$done" > /tmp/ox-head-done.json
-check_json 'import json; d=json.load(open("/tmp/ox-head-done.json")); assert d.get("title")!="验收提醒"' "完成后面顶仍显示该提醒"
-pass "head 完成"
-
-created2="$(curl -sf -X POST "$BASE/api/v1/reminders" \
-  -H "Content-Type: application/json" \
-  -d '{"title":"验收提醒","due_at":"2026-08-21T09:00:00"}')"
-printf '%s' "$created2" > /tmp/ox-remind.json
+check_json 'import json; d=json.load(open("/tmp/ox-head.json")); assert d.get("mode")=="latest"; assert d.get("kind") in ("idle","remind","chat"); assert "completable" in d' "头顶未返回最近消息卡片"
+pass "head 最近消息（提醒来自 DesktopTicker）"
 
 pinned="$(curl -sf -X PATCH "$BASE/api/v1/maintain/runtime" \
   -H "Content-Type: application/json" \
@@ -115,24 +97,10 @@ curl -sf "$BASE/overlay/" | grep -q 'id="remindForm"' && fail "右侧提醒仍�
 curl -sf "$BASE/overlay/maintain.html" | grep -q 'id="remindForm"' || fail "维护面板日程追加入口丢失"
 pass "右侧提醒只读列表"
 
-saved="$(curl -sf -X PUT "$BASE/api/v1/journal" \
-  -H "Content-Type: application/json" \
-  -d '{"date":"2026-08-21","content":"## 今日重点\n- [ ] 验收记事"}')"
-printf '%s' "$saved" > /tmp/ox-journal.json
-check_json 'import json; d=json.load(open("/tmp/ox-journal.json")); assert d.get("date")=="2026-08-21"; assert "验收记事" in d.get("content","")' "记事写入失败"
-pass "journal 写入"
-
-got="$(curl -sf "$BASE/api/v1/journal?date=2026-08-21")"
-printf '%s' "$got" > /tmp/ox-journal-get.json
-check_json 'import json; d=json.load(open("/tmp/ox-journal-get.json")); assert "验收记事" in d.get("content",""); assert d.get("exists") is True' "记事读取失败"
-pass "journal 读取"
-
-appended="$(curl -sf -X POST "$BASE/api/v1/journal/append" \
-  -H "Content-Type: application/json" \
-  -d '{"date":"2026-08-21","text":"喝了水"}')"
-printf '%s' "$appended" > /tmp/ox-journal-append.json
-check_json 'import json; d=json.load(open("/tmp/ox-journal-append.json")); assert "喝了水" in d.get("content","")' "记事追加失败"
-pass "journal 追加"
+journal="$(curl -sf "$BASE/api/v1/journal")"
+printf '%s' "$journal" > /tmp/ox-journal.json
+check_json 'import json; d=json.load(open("/tmp/ox-journal.json")); assert "date" in d and "content" in d' "记事转发失败"
+pass "journal 转发（只读）"
 
 curl -sf "$BASE/overlay/maintain.html" | grep -q '维护面板' || fail "维护面板页面未挂载"
 [[ -f "$ROOT/overlay/renderer/maintain.html" ]] || fail "maintain.html 文件缺失"
@@ -216,7 +184,7 @@ grep -q 'set-ime-composing' "$ROOT/overlay/main.js" || fail "缺少组字时关�
 grep -q 'setImeComposing' "$ROOT/overlay/preload.js" || fail "preload 未暴露输入法组字"
 pass "桌面层级与输入法组字"
 
-PYTHONPATH="$ROOT" "$ROOT/.venv/bin/python" -m pytest "$ROOT/tests/test_maintain.py" "$ROOT/tests/test_scenes.py" "$ROOT/tests/test_cues.py" "$ROOT/tests/test_head.py" "$ROOT/tests/test_openclaw.py" "$ROOT/tests/test_recurring.py" "$ROOT/tests/test_journal.py" "$ROOT/tests/test_store.py" -q || fail "pytest 未通过"
+PYTHONPATH="$ROOT" "$ROOT/.venv/bin/python" -m pytest "$ROOT/tests" -q || fail "pytest 未通过"
 pass "pytest"
 
 "$ROOT/scripts/stop.sh" >/dev/null 2>&1 || true

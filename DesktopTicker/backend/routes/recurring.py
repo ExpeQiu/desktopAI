@@ -1,4 +1,6 @@
-from fastapi import APIRouter, HTTPException
+from datetime import datetime
+
+from fastapi import APIRouter, HTTPException, Query
 
 from backend.plugins import recurring
 from backend.schemas.models import RecurringIn, RecurringPatch, RuntimePatch
@@ -14,6 +16,26 @@ async def list_recurring():
         {**item.model_dump(), "schedule": recurring.describe(item)}
         for item in items
     ]
+
+
+@router.get("/recurring/due")
+async def due_recurring(now: str | None = Query(default=None)):
+    """当前时刻到期的周期提醒，供数字人内核触发 cue 动效。"""
+    if now:
+        try:
+            moment = datetime.fromisoformat(now)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail="now 须为 ISO 时间") from exc
+    else:
+        moment = datetime.now().astimezone()
+    due = []
+    for item in recurring.list_recurring():
+        if not item.enabled:
+            continue
+        slot = recurring.current_slot(item, moment)
+        if slot:
+            due.append({**item.model_dump(), "schedule": recurring.describe(item), "slot": slot})
+    return due
 
 
 @router.post("/recurring")

@@ -30,18 +30,6 @@ class ChatResponse(BaseModel):
     data: dict = Field(default_factory=dict)
 
 
-class ReminderIn(BaseModel):
-    title: str
-    due_at: str
-    note: str = ""
-
-
-class Reminder(ReminderIn):
-    id: str
-    created_at: str
-    done: bool = False
-
-
 POSE_ACTIONS = ("idle", "walk", "sit", "handstand", "flip", "sleep")
 
 
@@ -95,52 +83,3 @@ class HeadNoticeIn(BaseModel):
 class HeadCompleteIn(BaseModel):
     kind: str = "remind"
     id: str = ""
-
-
-EveryKind = Literal["half_hour", "hour", "day", "week"]
-
-
-class RecurringIn(BaseModel):
-    title: str = Field(min_length=1, max_length=40)
-    text: str = Field(default="", max_length=80)
-    every: EveryKind = "half_hour"
-    minute: int = Field(default=0, ge=0, le=59)
-    hour: int = Field(default=9, ge=0, le=23)
-    weekday: int = Field(default=0, ge=0, le=6)
-    enabled: bool = True
-
-
-class RecurringPatch(BaseModel):
-    title: Optional[str] = Field(default=None, min_length=1, max_length=40)
-    text: Optional[str] = Field(default=None, max_length=80)
-    every: Optional[EveryKind] = None
-    minute: Optional[int] = Field(default=None, ge=0, le=59)
-    hour: Optional[int] = Field(default=None, ge=0, le=23)
-    weekday: Optional[int] = Field(default=None, ge=0, le=6)
-    enabled: Optional[bool] = None
-
-
-class RecurringReminder(RecurringIn):
-    id: str
-    builtin: bool = False
-    created_at: str
-
-
-class JournalSave(BaseModel):
-    date: str = ""
-    content: str = ""
-
-
-class JournalAppend(BaseModel):
-    date: str = ""
-    text: str = Field(min_length=1, max_length=2000)
-
-
-class JournalNote(BaseModel):
-    date: str
-    content: str
-    path: str
-    storage: str
-    storage_label: str
-    exists: bool
-    updated_at: Optional[str] = None

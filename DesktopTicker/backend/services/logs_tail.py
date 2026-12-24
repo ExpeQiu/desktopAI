@@ -11,7 +11,10 @@ def tail_logs(limit: int = 80) -> list[dict]:
     log_dir = Path(settings.log_dir)
     if not log_dir.is_absolute():
         log_dir = DATA_DIR / log_dir
-    path = log_dir / "ox-steward.log"
+    path = log_dir / "desktopticker.log"
+    if not path.exists():
+        # 兼容改名前的日志文件，维护面板仍能看到历史。
+        path = log_dir / "ox-steward.log"
     if not path.exists():
         return []
     lines = path.read_text(encoding="utf-8", errors="replace").splitlines()[-limit:]

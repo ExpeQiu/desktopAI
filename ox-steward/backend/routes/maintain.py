@@ -3,12 +3,11 @@ from fastapi import APIRouter, HTTPException, Query
 from backend.adapters.factory import get_backend, resolve_backend_name
 from backend.config import DATA_DIR, settings
 from backend.logger import get_logger
-from backend.plugins import reminders, recurring
 from backend.schemas.models import RuntimePatch
 from backend.services import logs_tail, runtime, skills_index
 from backend.services.scene_contract import load_scenes
 from backend.store import status as store_status
-from backend.ticker import reminders_count as ticker_reminders_count
+from backend import ticker
 from backend.tools.registry import list_tools
 
 router = APIRouter(prefix="/api/v1/maintain")
@@ -45,9 +44,9 @@ async def maintain_status():
         "tools": list_tools(),
         "avatars": runtime.list_avatars(),
         "runtime": runtime.load().model_dump(),
-        "reminders_count": (
-            count if (count := await ticker_reminders_count()) is not None else len(reminders.list_reminders())
-        ),
+        "reminders_count": count if (count := await ticker.reminders_count()) is not None else 0,
+        "ticker_ok": count is not None,
+        "ticker_url": ticker.ticker_url(),
         "backends_available": ["mock", "llm", "hermes", "openclaw", "agentcenter"],
     }
     log.info(
@@ -69,7 +68,7 @@ async def patch_runtime(payload: RuntimePatch):
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc))
     if payload.water_remind is not None:
-        recurring.set_enabled(recurring.WATER_ID, payload.water_remind)
+        await ticker.patch_recurring(ticker.WATER_ID, {"enabled": payload.water_remind})
     log.info(
         "maintain_runtime_patch",
         extra={"panel": "maintain", "run_id": "runtime", "skill_name": "maintain"},

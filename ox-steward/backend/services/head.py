@@ -3,9 +3,9 @@ from __future__ import annotations
 import uuid
 from datetime import datetime, timezone
 
+from backend import ticker
 from backend.config import DATA_DIR, settings
 from backend.logger import get_logger
-from backend.plugins import reminders
 from backend.services import runtime
 from backend.store import delete_doc, load_doc, save_doc
 
@@ -36,17 +36,17 @@ def clear_notice() -> None:
     log.info("head_notice_cleared", extra={"skill_name": "head", "run_id": "notice"})
 
 
-def complete(kind: str, item_id: str) -> dict:
+async def complete(kind: str, item_id: str) -> dict:
     kind = (kind or "").strip()
     item_id = (item_id or "").strip()
     if kind == "remind" and item_id:
-        reminders.complete_reminder(item_id)
+        await ticker.complete_reminder(item_id)
     elif kind in {"chat", "notice"}:
         notice = load_notice()
         if not item_id or notice.get("id") == item_id:
             clear_notice()
     log.info("head_complete", extra={"skill_name": "head", "run_id": kind or "head"})
-    return resolve()
+    return await resolve()
 
 
 def _due_label(raw: str) -> str:
@@ -60,7 +60,7 @@ def _card(base: dict, *, always: bool, completable: bool = False) -> dict:
     return base
 
 
-def resolve() -> dict:
+async def resolve() -> dict:
     prefs = runtime.load()
     mode = prefs.head_mode
     always = bool(prefs.head_always_show)
@@ -95,15 +95,18 @@ def resolve() -> dict:
         )
 
     candidates: list[dict] = []
-    for item in reminders.list_reminders():
+    reminders = await ticker.list_reminders()
+    if reminders is None:
+        log.warning("head_reminders_unavailable", extra={"skill_name": "head", "run_id": "ticker"})
+    for item in reminders or []:
         candidates.append(
             {
-                "ts": item.created_at,
-                "id": item.id,
+                "ts": item.get("created_at") or "",
+                "id": item.get("id") or "",
                 "kind": "remind",
                 "badge": "提醒",
-                "title": item.title,
-                "body": _due_label(item.due_at),
+                "title": item.get("title") or "",
+                "body": _due_label(item.get("due_at") or ""),
                 "completable": True,
             }
         )

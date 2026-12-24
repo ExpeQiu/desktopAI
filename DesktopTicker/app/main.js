@@ -8,7 +8,7 @@ let mainWindow
 let maintainWindow
 let displayWatchBound = false
 const root = path.join(__dirname, '..')
-const port = Number(process.env.PORT || 8765)
+const port = Number(process.env.PORT || 8768)
 const DOCK_WIDTH = 440
 const DOCK_MIN_WIDTH = 360
 const DOCK_MAX_WIDTH = 520

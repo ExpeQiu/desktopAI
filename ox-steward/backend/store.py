@@ -303,10 +303,9 @@ def _doc_put(key: str, payload: Any) -> None:
 
 
 def _json_mapping() -> dict[str, Path]:
+    # 提醒与周期提醒已迁到 DesktopTicker，这里只保留数字人自己的键。
     data_dir = DATA_DIR / "data"
     return {
-        "reminders": data_dir / "reminders.json",
-        "recurring": data_dir / "recurring.json",
         "cues_state": data_dir / "cues_state.json",
         "runtime": data_dir / "runtime.json",
         "head": data_dir / "head.json",

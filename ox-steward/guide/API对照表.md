@@ -2,6 +2,9 @@
 
 前缀：`http://127.0.0.1:8765`
 
+> `/api/v1/quotes`、`/api/v1/reminders`、`/api/v1/recurring`、`/api/v1/journal` 由 `routes/ticker_proxy.py` 原样转发到 DesktopTicker（`TICKER_URL`，默认 `http://127.0.0.1:8768`），本项目不再实现；DesktopTicker 未启动时返回 502。
+> 数字人内核自己读取业务数据走 `backend/ticker.py` 的客户端函数，其中 `GET /api/v1/recurring/due` 只存在于 DesktopTicker，不在本端口暴露。
+
 | 方法 | 路径 | 说明 |
 |------|------|------|
 | GET | `/health` | 存活；返回 backend / mock / openclaw_agent_id |

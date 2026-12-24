@@ -158,7 +158,7 @@ def test_quote_stays_local(monkeypatch, tmp_path):
     async def fake_quote(symbol=None):
         return {"title": "沪深300", "price": "1", "change": "0", "change_pct": "0", "status": "开市"}
 
-    monkeypatch.setattr("backend.services.orchestrator.quotes.get_quote", fake_quote)
+    monkeypatch.setattr("backend.ticker.get_quote", fake_quote)
     result = asyncio.run(handle_chat(ChatRequest(user_message="上证怎么样", scene_id="auto")))
     assert result.scene_id == "quote"
     assert result.backend == "agentcenter"
